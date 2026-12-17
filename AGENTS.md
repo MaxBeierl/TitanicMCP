@@ -4,3 +4,5 @@
 - code should concise and self explaining, only use comments on "why", prefer less code
 - use an API-first approach, i.e. define the API first and then implement it
 - build clean APIs and use dependency injection to make code testable
+- use critical thinking on my requests and suggestions, i.e. do not blindly follow them, but question them and propose alternatives if appropriate
+- if I request something in contradiction to the architecture, requirements or general design, point it out and propose alternatives

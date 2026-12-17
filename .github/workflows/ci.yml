@@ -25,17 +25,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
-      - name: Lockfile is up to date
-        run: uv lock --check
-
-      - name: Ruff lint
-        run: uv run ruff check .
-
-      - name: Ruff format
-        run: uv run ruff format --check .
-
-      - name: Pyrefly type check
-        run: uv run pyrefly check
+      - name: Pre-commit hooks
+        # same checks as locally: hygiene, ruff, pyrefly, lockfile, generated models
+        run: uv run pre-commit run --all-files --show-diff-on-failure
 
       - name: Tests
         # exit code 5 = no tests collected yet
