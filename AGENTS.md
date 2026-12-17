@@ -1,0 +1,6 @@
+- use simplified technical english (ASD-STE100) for clarity
+- documentation, i.e. regarding architecture and requirements lives in [docs](./docs); those need to be respected, not changed without discussion and kept up to date
+- under [adhoc_analysis](./adhoc_analysis) you can find scripts for ad-hoc analysis of the data, e.g. to understand the data better or to explore the database schema; take those results into consideration
+- code should concise and self explaining, only use comments on "why", prefer less code
+- use an API-first approach, i.e. define the API first and then implement it
+- build clean APIs and use dependency injection to make code testable

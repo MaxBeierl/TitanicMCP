@@ -1,0 +1,6 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "sql": "select 1"
+}

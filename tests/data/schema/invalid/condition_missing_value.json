@@ -1,0 +1,13 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "sex",
+        "operator": "eq"
+      }
+    ]
+  ]
+}

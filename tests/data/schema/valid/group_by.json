@@ -1,0 +1,10 @@
+{
+  "metrics": [
+    "passenger_count",
+    "survival_rate"
+  ],
+  "group_bys": [
+    "pclass",
+    "sex"
+  ]
+}

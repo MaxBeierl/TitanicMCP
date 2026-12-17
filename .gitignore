@@ -1,0 +1,58 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+.pyre/
+.pytype/
+
+# Virtual environments (uv; keep uv.lock and .python-version committed)
+.venv/
+venv/
+env/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# DuckDB
+.duckdb/
+*.duckdb
+*.duckdb.wal
+*.db
+*.db.wal
+*.wal
+
+# part of the assignment, needs to be committed
+!data/titanic.db
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# Claude Code (settings.json, hooks and skills are shared; local state is not)
+.claude/settings.local.json
+.claude/.cc-writes/
+CLAUDE.local.md
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db

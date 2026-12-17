@@ -1,0 +1,15 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "sex",
+        "operator": "eq",
+        "value": "male",
+        "negate": true
+      }
+    ]
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "metrics": [
+    "average_fare"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "pclass",
+        "operator": "lt",
+        "value": 3
+      }
+    ]
+  ]
+}

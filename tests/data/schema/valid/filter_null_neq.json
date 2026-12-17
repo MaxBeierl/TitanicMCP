@@ -1,0 +1,14 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "age_group",
+        "operator": "neq",
+        "value": null
+      }
+    ]
+  ]
+}

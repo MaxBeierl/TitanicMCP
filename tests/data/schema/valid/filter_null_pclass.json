@@ -1,0 +1,14 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "pclass",
+        "operator": "eq",
+        "value": null
+      }
+    ]
+  ]
+}

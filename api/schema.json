@@ -1,0 +1,349 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.org/schemas/query-v1.json",
+  "title": "query",
+  "description": "Calculate metrics, optionally grouped and filtered.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "metrics"
+  ],
+  "properties": {
+    "metrics": {
+      "description": "Values to calculate.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/metric"
+      }
+    },
+    "group_bys": {
+      "description": "Dimensions to group by.",
+      "type": "array",
+      "uniqueItems": true,
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/dimension"
+      }
+    },
+    "filters": {
+      "description": "Conjunctive normal form: AND of clauses, each clause is an OR of conditions.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/$defs/condition"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "metric": {
+      "oneOf": [
+        {
+          "const": "passenger_count",
+          "description": "Number of passengers."
+        },
+        {
+          "const": "survival_rate",
+          "description": "Share of passengers who survived (0 to 1)."
+        },
+        {
+          "const": "average_fare",
+          "description": "Mean ticket fare."
+        }
+      ]
+    },
+    "dimension": {
+      "oneOf": [
+        {
+          "const": "pclass",
+          "description": "Ticket class: 1, 2 or 3."
+        },
+        {
+          "const": "sex",
+          "description": "female or male."
+        },
+        {
+          "const": "embarked",
+          "description": "Port of embarkation: C, Q or S."
+        },
+        {
+          "const": "age_group",
+          "description": "child, adult or senior."
+        }
+      ]
+    },
+    "pclass_value": {
+      "enum": [
+        1,
+        2,
+        3,
+        null
+      ]
+    },
+    "sex_value": {
+      "enum": [
+        "female",
+        "male",
+        null
+      ]
+    },
+    "embarked_value": {
+      "enum": [
+        "C",
+        "Q",
+        "S",
+        null
+      ]
+    },
+    "age_group_value": {
+      "enum": [
+        "child",
+        "adult",
+        "senior",
+        null
+      ]
+    },
+    "condition": {
+      "description": "One variant per dimension. The dimension decides the allowed operators and values.",
+      "oneOf": [
+        {
+          "$ref": "#/$defs/pclass_condition"
+        },
+        {
+          "$ref": "#/$defs/sex_condition"
+        },
+        {
+          "$ref": "#/$defs/embarked_condition"
+        },
+        {
+          "$ref": "#/$defs/age_group_condition"
+        }
+      ]
+    },
+    "pclass_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "operator",
+        "value"
+      ],
+      "properties": {
+        "dimension": {
+          "const": "pclass"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "neq",
+            "lt",
+            "lte",
+            "gt",
+            "gte",
+            "in"
+          ]
+        },
+        "value": {}
+      },
+      "if": {
+        "properties": {
+          "operator": {
+            "const": "in"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/pclass_value"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/pclass_value"
+          }
+        }
+      },
+      "allOf": [
+        {
+          "description": "Comparisons need a real number. null is only allowed with eq, neq and in.",
+          "if": {
+            "properties": {
+              "operator": {
+                "enum": [
+                  "lt",
+                  "lte",
+                  "gt",
+                  "gte"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "sex_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "operator",
+        "value"
+      ],
+      "properties": {
+        "dimension": {
+          "const": "sex"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "neq",
+            "in"
+          ]
+        },
+        "value": {}
+      },
+      "if": {
+        "properties": {
+          "operator": {
+            "const": "in"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/sex_value"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/sex_value"
+          }
+        }
+      }
+    },
+    "embarked_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "operator",
+        "value"
+      ],
+      "properties": {
+        "dimension": {
+          "const": "embarked"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "neq",
+            "in"
+          ]
+        },
+        "value": {}
+      },
+      "if": {
+        "properties": {
+          "operator": {
+            "const": "in"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/embarked_value"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/embarked_value"
+          }
+        }
+      }
+    },
+    "age_group_condition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "operator",
+        "value"
+      ],
+      "properties": {
+        "dimension": {
+          "const": "age_group"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "neq",
+            "in"
+          ]
+        },
+        "value": {}
+      },
+      "if": {
+        "properties": {
+          "operator": {
+            "const": "in"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "value": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "$ref": "#/$defs/age_group_value"
+            }
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "value": {
+            "$ref": "#/$defs/age_group_value"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "metrics": [
+    "survival_rate"
+  ],
+  "group_bys": [
+    "pclass"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "sex",
+        "operator": "eq",
+        "value": "female"
+      }
+    ],
+    [
+      {
+        "dimension": "age_group",
+        "operator": "eq",
+        "value": "adult"
+      },
+      {
+        "dimension": "age_group",
+        "operator": "eq",
+        "value": "senior"
+      }
+    ]
+  ]
+}

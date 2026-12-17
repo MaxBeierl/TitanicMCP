@@ -1,0 +1,14 @@
+{
+  "metrics": [
+    "survival_rate"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "sex",
+        "operator": "eq",
+        "value": "female"
+      }
+    ]
+  ]
+}
