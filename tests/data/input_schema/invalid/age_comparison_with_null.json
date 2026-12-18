@@ -5,9 +5,9 @@
   "filters": [
     [
       {
-        "dimension": "sex",
+        "dimension": "age",
         "operator": "lt",
-        "value": "male"
+        "value": null
       }
     ]
   ]

@@ -33,7 +33,7 @@ Example:
 - Each clause is an OR of conditions.
 - A condition has a dimension, an operator (for example `eq`, `neq`, `lt`, `gt`, `in`) and a value.
 
-The server checks the whole input against the JSON schema in `api/schema.json`. It rejects unknown fields, metrics, dimensions and operators. The server builds queries only from validated input, with parameters. Agents never send SQL. Joins and other details of the data model stay inside the server.
+The server checks the whole input against the JSON schema in `api/input_schema.json`. It rejects unknown fields, metrics, dimensions and operators. The server builds queries only from validated input, with parameters. Agents never send SQL. Joins and other details of the data model stay inside the server.
 
 Agents find the available metrics and dimensions in the tool schema. The schema lists them as enums. The field descriptions explain each value. This gives one source of truth: the list that validates the input is the list that agents read. We add a separate discovery tool only if the schema becomes too large. That change is compatible.
 

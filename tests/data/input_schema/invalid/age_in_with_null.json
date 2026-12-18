@@ -1,0 +1,16 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "age",
+        "operator": "in",
+        "value": [
+          null
+        ]
+      }
+    ]
+  ]
+}

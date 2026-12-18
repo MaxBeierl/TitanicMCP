@@ -1,0 +1,8 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "group_bys": [
+    "age"
+  ]
+}

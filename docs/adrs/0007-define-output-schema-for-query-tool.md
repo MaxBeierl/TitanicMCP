@@ -17,6 +17,8 @@ Rationale:
 - Stable contract: the output gets the same API-first treatment and compatibility rule as the input (ADR 0001).
 - Typed values: agents and tests know the type of each column.
 - Testable contract: tests check results against the schema, like the input cases.
+- use the `{"rows": [{...}]}` shape: it is easy to iterate over rows and columns, and can be easily extended with
+  metadata in the future (e.g. for pagination).
 
 ## Alternatives
 - **No output schema**: keep the loose dict. Not chosen. Agents get no types, and we cannot test the contract.

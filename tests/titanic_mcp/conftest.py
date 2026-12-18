@@ -1,5 +1,3 @@
-import json
-from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -10,26 +8,11 @@ from titanic_mcp.auth import AllowAllVerifier
 from titanic_mcp.server import create_server
 
 MCP_HEADERS = {"Accept": "application/json, text/event-stream"}
-CASES = Path(__file__).parents[1] / "data" / "schema"
-
-
-def pytest_generate_tests(metafunc):
-    """Parametrizes the fixtures valid_case and invalid_case with the shared schema test cases."""
-    for kind in ("valid", "invalid"):
-        if f"{kind}_case" in metafunc.fixturenames:
-            paths = sorted((CASES / kind).glob("*.json"))
-            cases = [json.loads(path.read_text()) for path in paths]
-            metafunc.parametrize(f"{kind}_case", cases, ids=[path.stem for path in paths])
 
 
 @pytest.fixture
 def anyio_backend():
     return "asyncio"
-
-
-@pytest.fixture(scope="session")
-def api_schema() -> dict:
-    return json.loads((Path(__file__).parents[2] / "api" / "schema.json").read_text())
 
 
 @pytest.fixture

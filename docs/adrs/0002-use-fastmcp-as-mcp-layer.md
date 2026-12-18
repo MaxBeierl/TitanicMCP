@@ -35,6 +35,6 @@ We use FastMCP (standalone package) as the MCP layer.
       return {"rows": handler(Query(metrics=metrics, group_bys=group_bys, filters=filters))}
   ```
 
-- Positive: agents discover the API through the published schema (ADR 0001). FastMCP builds it from the models and replaces `$ref` with the referenced definitions (`dereference_schemas=True`, the default), because many clients do not resolve `$ref`. The published schema therefore differs in form from `api/schema.json`. The [test](../../tests/titanic_mcp/test_published_schema.py) checks that it accepts and rejects the same cases and has the same descriptions.
+- Positive: agents discover the API through the published schema (ADR 0001). FastMCP builds it from the models and replaces `$ref` with the referenced definitions (`dereference_schemas=True`, the default), because many clients do not resolve `$ref`. The published schema therefore differs in form from `api/input_schema.json`. The [test](../../tests/titanic_mcp/test_published_schema.py) checks that it accepts and rejects the same cases and has the same descriptions.
 - Negative: the function signature repeats the names of the top-level fields. Mitigation: a new or renamed field in the schema fails the description test above.
 - Risk: wrapping REST endpoints creates one tool per endpoint, which [ADR 0001](./0001-use-single-query-tool-for-mcp-interface.md) rejected. The FastMCP documentation also advises against mirroring a REST API to agents. Mitigation: wrapping needs its own ADR, and we select the endpoints explicitly.

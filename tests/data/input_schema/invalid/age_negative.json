@@ -5,9 +5,9 @@
   "filters": [
     [
       {
-        "dimension": "pclass",
-        "operator": "eq",
-        "value": 4
+        "dimension": "age",
+        "operator": "gt",
+        "value": -1
       }
     ]
   ]

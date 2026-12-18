@@ -1,14 +1,12 @@
-from typing import Any
-
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 
 from titanic_mcp.auth import AllowAllVerifier
-from titanic_mcp.models import Query
+from titanic_mcp.models import Query, Row
 from titanic_mcp.server import create_server
 from titanic_mcp.tracing import configure_tracing
 
 
-def handler(query: Query) -> list[dict[str, Any]]:
+def handler(query: Query) -> list[Row]:
     raise NotImplementedError("the query logic is not implemented yet")
 
 

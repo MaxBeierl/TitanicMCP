@@ -18,7 +18,7 @@
       }
     },
     "group_bys": {
-      "description": "Dimensions to group by. pclass: ticket class (1, 2 or 3). sex: female or male. embarked: port of embarkation (C, Q or S). age_group: child, adult or senior. Duplicates are ignored.",
+      "description": "Dimensions to group by. pclass: ticket class (First, Second or Third). sex: female or male. embarked: port of embarkation (Cherbourg, Queenstown or Southampton). age_group: child, adult or senior. Duplicates are ignored.",
       "type": "array",
       "default": [],
       "items": {
@@ -26,7 +26,7 @@
       }
     },
     "filters": {
-      "description": "Conjunctive normal form: AND of clauses, each clause is an OR of conditions.",
+      "description": "Conjunctive normal form: AND of clauses, each clause is an OR of conditions. Besides the group_bys dimensions, filters accept age (in years) with lt, lte, gt and gte, and with eq or neq null.",
       "type": "array",
       "default": [],
       "items": {
@@ -56,9 +56,9 @@
     },
     "pclass_value": {
       "enum": [
-        1,
-        2,
-        3,
+        "First",
+        "Second",
+        "Third",
         null
       ]
     },
@@ -71,9 +71,9 @@
     },
     "embarked_value": {
       "enum": [
-        "C",
-        "Q",
-        "S",
+        "Cherbourg",
+        "Queenstown",
+        "Southampton",
         null
       ]
     },
@@ -86,13 +86,10 @@
       ]
     },
     "condition": {
-      "description": "One variant per dimension and operator group. The variant decides the allowed values. null means unknown. Comparisons do not accept null.",
+      "description": "One variant per dimension and operator group. The variant decides the allowed values. null means unknown.",
       "oneOf": [
         {
           "$ref": "#/$defs/pclass_equality"
-        },
-        {
-          "$ref": "#/$defs/pclass_comparison"
         },
         {
           "$ref": "#/$defs/pclass_membership"
@@ -114,6 +111,12 @@
         },
         {
           "$ref": "#/$defs/age_group_membership"
+        },
+        {
+          "$ref": "#/$defs/age_equality"
+        },
+        {
+          "$ref": "#/$defs/age_comparison"
         }
       ]
     },
@@ -137,35 +140,6 @@
         },
         "value": {
           "$ref": "#/$defs/pclass_value"
-        }
-      }
-    },
-    "pclass_comparison": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "dimension",
-        "operator",
-        "value"
-      ],
-      "properties": {
-        "dimension": {
-          "const": "pclass"
-        },
-        "operator": {
-          "enum": [
-            "lt",
-            "lte",
-            "gt",
-            "gte"
-          ]
-        },
-        "value": {
-          "enum": [
-            1,
-            2,
-            3
-          ]
         }
       }
     },
@@ -339,6 +313,57 @@
           "items": {
             "$ref": "#/$defs/age_group_value"
           }
+        }
+      }
+    },
+    "age_equality": {
+      "description": "Only null: eq null matches passengers with unknown age, neq null those with known age.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "operator",
+        "value"
+      ],
+      "properties": {
+        "dimension": {
+          "const": "age"
+        },
+        "operator": {
+          "enum": [
+            "eq",
+            "neq"
+          ]
+        },
+        "value": {
+          "const": null
+        }
+      }
+    },
+    "age_comparison": {
+      "description": "Age in years. Only for filters. Passengers with unknown age do not match.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "dimension",
+        "operator",
+        "value"
+      ],
+      "properties": {
+        "dimension": {
+          "const": "age"
+        },
+        "operator": {
+          "enum": [
+            "lt",
+            "lte",
+            "gt",
+            "gte"
+          ]
+        },
+        "value": {
+          "type": "number",
+          "minimum": 0
         }
       }
     }

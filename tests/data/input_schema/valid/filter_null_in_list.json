@@ -8,8 +8,8 @@
         "dimension": "embarked",
         "operator": "in",
         "value": [
-          "C",
-          "S"
+          "Cherbourg",
+          null
         ]
       }
     ]

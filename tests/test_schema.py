@@ -1,38 +1,38 @@
-import json
-from pathlib import Path
-
 import pytest
 from jsonschema import Draft202012Validator
 
-ROOT = Path(__file__).parent.parent
-DATA = Path(__file__).parent / "data" / "schema"
-
-VALID = sorted((DATA / "valid").glob("*.json"))
-INVALID = sorted((DATA / "invalid").glob("*.json"))
-
-
-def _load(path: Path):
-    return json.loads(path.read_text())
-
 
 @pytest.fixture(scope="module")
-def validator() -> Draft202012Validator:
-    schema = _load(ROOT / "api" / "schema.json")
-    Draft202012Validator.check_schema(schema)
-    return Draft202012Validator(schema)
+def validators(input_schema, output_schema) -> dict[str, Draft202012Validator]:
+    schemas = {"input": input_schema, "output": output_schema}
+    for schema in schemas.values():
+        Draft202012Validator.check_schema(schema)
+    return {name: Draft202012Validator(schema) for name, schema in schemas.items()}
 
 
-def test_test_data_exists():
-    assert VALID, "no files in valid/"
-    assert INVALID, "no files in invalid/"
+def row_columns(output_schema: dict) -> dict:
+    return output_schema["$defs"]["row"]["properties"]
 
 
-@pytest.mark.parametrize("path", VALID, ids=lambda p: p.stem)
-def test_valid_query_is_accepted(validator, path):
-    errors = [e.message for e in validator.iter_errors(_load(path))]
+def test_valid_case_is_accepted(validators, valid_case):
+    schema, case = valid_case
+    errors = [e.message for e in validators[schema].iter_errors(case)]
     assert not errors
 
 
-@pytest.mark.parametrize("path", INVALID, ids=lambda p: p.stem)
-def test_invalid_query_is_rejected(validator, path):
-    assert not validator.is_valid(_load(path))
+def test_invalid_case_is_rejected(validators, invalid_case):
+    schema, case = invalid_case
+    assert not validators[schema].is_valid(case)
+
+
+def test_output_columns_are_the_metrics_and_dimensions_of_input(input_schema, output_schema):
+    defs = input_schema["$defs"]
+    assert set(row_columns(output_schema)) == {*defs["metric"]["enum"], *defs["dimension"]["enum"]}
+
+
+def test_output_dimension_columns_have_the_values_of_input(input_schema, output_schema):
+    defs = input_schema["$defs"]
+    columns = row_columns(output_schema)
+    assert {d: columns[d]["enum"] for d in defs["dimension"]["enum"]} == {
+        d: defs[f"{d}_value"]["enum"] for d in defs["dimension"]["enum"]
+    }

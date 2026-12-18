@@ -1,0 +1,14 @@
+{
+  "metrics": [
+    "survival_rate"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "age",
+        "operator": "neq",
+        "value": null
+      }
+    ]
+  ]
+}

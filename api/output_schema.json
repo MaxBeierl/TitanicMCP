@@ -1,0 +1,84 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:titanic-mcp:schema:query-result:v1",
+  "title": "query_result",
+  "description": "Result of the query tool.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "rows"
+  ],
+  "properties": {
+    "rows": {
+      "description": "One row per group. A row contains exactly the requested group_bys and metrics.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      }
+    }
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pclass": {
+          "description": "null means unknown.",
+          "enum": [
+            "First",
+            "Second",
+            "Third",
+            null
+          ]
+        },
+        "sex": {
+          "description": "null means unknown.",
+          "enum": [
+            "female",
+            "male",
+            null
+          ]
+        },
+        "embarked": {
+          "description": "null means unknown.",
+          "enum": [
+            "Cherbourg",
+            "Queenstown",
+            "Southampton",
+            null
+          ]
+        },
+        "age_group": {
+          "description": "null means unknown.",
+          "enum": [
+            "child",
+            "adult",
+            "senior",
+            null
+          ]
+        },
+        "passenger_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "survival_rate": {
+          "description": "null if no passenger matches.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "average_fare": {
+          "description": "null if no passenger matches.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        }
+      }
+    }
+  }
+}

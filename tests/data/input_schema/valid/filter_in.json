@@ -1,0 +1,17 @@
+{
+  "metrics": [
+    "passenger_count"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "embarked",
+        "operator": "in",
+        "value": [
+          "Cherbourg",
+          "Southampton"
+        ]
+      }
+    ]
+  ]
+}

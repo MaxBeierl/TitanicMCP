@@ -1,0 +1,21 @@
+{
+  "metrics": [
+    "survival_rate"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "age",
+        "operator": "gte",
+        "value": 18
+      }
+    ],
+    [
+      {
+        "dimension": "age",
+        "operator": "lt",
+        "value": 60.5
+      }
+    ]
+  ]
+}

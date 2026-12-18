@@ -52,8 +52,8 @@ repos:
         pass_filenames: false
 
       - id: generated-models
-        name: generated models match api/schema.json
+        name: generated models match the schemas in api/
         entry: uv run datamodel-codegen --check
         language: system
-        files: ^(api/schema\.json|src/titanic_mcp/models\.py|pyproject\.toml)$
+        files: ^(api/.*\.json|src/titanic_mcp/models/.*\.py|pyproject\.toml)$
         pass_filenames: false

@@ -15,6 +15,10 @@ dependencies = [
     "pydantic>=2.14.4",
 ]
 
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
 [dependency-groups]
 dev = [
     "datamodel-code-generator>=0.113.0",
@@ -29,7 +33,7 @@ dev = [
 
 [tool.ruff]
 line-length = 100
-extend-exclude = ["adhoc_analysis", "src/titanic_mcp/models.py"]
+extend-exclude = ["adhoc_analysis", "src/titanic_mcp/models"]  # a file glob would also stop the formatter of datamodel-codegen
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "S", "C4", "PT", "RUF"]
@@ -39,7 +43,6 @@ select = ["E", "F", "I", "B", "UP", "SIM", "S", "C4", "PT", "RUF"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
 addopts = "-ra --strict-markers"
 
 [tool.coverage.run]
@@ -47,18 +50,21 @@ branch = true
 
 [tool.pyrefly]
 project-includes = ["."]
-project-excludes = ["**/.venv/**", "adhoc_analysis/**", "src/titanic_mcp/models.py"]
-search-path = ["src"]
+project-excludes = ["**/.venv/**", "adhoc_analysis/**", "src/titanic_mcp/models/**"]
 
-# Generates the input models from the API schema, see ADR 0003. Run: uv run datamodel-codegen
+# Generates one module per API schema, see ADR 0003 and 0007. Run: uv run datamodel-codegen
 [tool.datamodel-codegen]
-input = "api/schema.json"
+input = "api"
 input-file-type = "jsonschema"
-output = "src/titanic_mcp/models.py"
+output = "src/titanic_mcp/models"
+all-exports-scope = "recursive"  # keeps imports from titanic_mcp.models stable
 output-model-type = "pydantic_v2.BaseModel"
 disable-timestamp = true  # keeps the output reproducible for the drift check
 enum-field-as-literal = "all"
 strict-nullable = true  # a field with a default must not accept null
+strict-types = ["str", "int", "float", "bool"]  # lax mode would accept "18" where the schema needs a number
+use-missing-sentinel = true  # an absent field must not accept null, see ADR 0007
+target-pydantic-version = "2.14"
 use-annotated = true
 use-schema-description = true  # the schema description becomes the tool description
 formatters = ["ruff-format"]

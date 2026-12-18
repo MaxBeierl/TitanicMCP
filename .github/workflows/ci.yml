@@ -5,30 +5,71 @@ on:
     branches: [main]
   pull_request:
 
-permissions:
-  contents: read
-
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
+  image:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      ci-image: ${{ steps.name.outputs.ci-image }}
     steps:
       - uses: actions/checkout@v4
 
-      - uses: astral-sh/setup-uv@v6
-        with:
-          enable-cache: true
+      - name: Set CI image name
+        id: name
+        # registry names must be lowercase
+        run: echo "ci-image=ghcr.io/${GITHUB_REPOSITORY,,}-ci:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
-      - name: Install dependencies
-        run: uv sync --locked
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build runtime image
+        # fails the pipeline if the image we ship does not build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: runtime
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Build and push CI image
+        # shares the base layers with the runtime image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: ci
+          push: true
+          tags: ${{ steps.name.outputs.ci-image }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  checks:
+    needs: image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    container:
+      image: ${{ needs.image.outputs.ci-image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
 
       - name: Pre-commit hooks
         # same checks as locally: hygiene, ruff, pyrefly, lockfile, generated models
         run: uv run pre-commit run --all-files --show-diff-on-failure
 
       - name: Tests
-        # exit code 5 = no tests collected yet
-        run: uv run pytest --cov --cov-report=term-missing || [ $? -eq 5 ]
+        run: uv run pytest --cov --cov-report=term-missing

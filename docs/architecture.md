@@ -25,7 +25,10 @@ This project should solve the following assignment, given in German
 
 ## Requirements
 
+- Discoverable API: agents must discover the API and its parameters without external documentation.
+
 ### Production Ready
+- API: typed and validated input and output, API-first approach, stable interface, defined in a single source of truth
 - cloud native: containerized, stateless, scalable
 - observability: logging, metrics, tracing
 - security: authentication, authorization
@@ -43,12 +46,12 @@ This project should solve the following assignment, given in German
 - SQL must be standard SQL, to avoid vendor lock-in.
 
 ## Solution Architecture
-The server has one MCP tool, `query` (see [ADR 0001](./adrs/0001-use-single-query-tool-for-mcp-interface.md)). The JSON schema in [api/schema.json](../api/schema.json) defines the tool input. We define the API first and then implement it.
+The server has one MCP tool, `query` (see [ADR 0001](./adrs/0001-use-single-query-tool-for-mcp-interface.md)). The JSON schema in [api/input_schema.json](../api/input_schema.json) defines the tool input. [api/output_schema.json](../api/output_schema.json) defines its result ([ADR 0007](./adrs/0007-define-output-schema-for-query-tool.md)). We define the API first and then implement it.
 
 ### Components
 | Component | Responsibility |
 |---|---|
-| MCP layer | Exposes the `query` tool. Publishes a tool schema that FastMCP builds from the generated models. Handles transport, authentication and error responses. |
+| MCP layer | Exposes the `query` tool. Publishes the input and output schemas that FastMCP builds from the generated models. The output model validates the result. Handles transport, authentication and error responses. |
 | Validator | The Pydantic models generated from the JSON schema. FastMCP validates the tool input with them before our code runs. Rejects all invalid input before any query runs. Gives typed access to the input. |
 | Query builder | Translates the typed input into a parameterized SQLAlchemy statement. Holds the SQL expression for each metric and dimension. Agents never send SQL. |
 | Data access | Runs the statement on a read-only SQLAlchemy connection. Applies the timeout and the row limit. Returns rows. |
@@ -66,14 +69,14 @@ Each component gets its dependencies through its constructor (dependency injecti
 ### Deployment
 - One container image. The application is stateless, so we can run several replicas.
 - The database file is read-only. For the demo, the image contains it or a read-only volume provides it.
-- The container writes logs to stdout. It exports traces with OpenTelemetry, configured through `OTEL_*` environment variables.
+- The [Dockerfile](../Dockerfile) builds the image. The container writes logs to stdout. It exports traces with OpenTelemetry, configured through `OTEL_*` environment variables. The image sets the service name and the protocol; the deployment sets `OTEL_EXPORTER_OTLP_ENDPOINT`.
 - CI runs the unit tests, the integration tests and the end-to-end tests, and builds the image.
 
 ### Single source of truth
-The JSON schema holds the names of all metrics and dimensions. The query builder holds their meaning (the SQL). A test must check that both lists are equal, so that no second list can drift.
+The input schema holds the names of all metrics and dimensions. The output schema repeats them as row columns; a test checks that the names and the dimension values are equal. The query builder holds their meaning (the SQL). A test must check that both lists are equal, so that no second list can drift.
 
 ### Changing the API
-The Pydantic models in `src/titanic_mcp/models.py` are generated from `api/schema.json`. After every schema change, generate them again and commit both files:
+The Pydantic models in `src/titanic_mcp/models/` are generated from the schemas in `api/`, one module per schema. After every schema change, generate them again and commit the schema and the models:
 
 ```bash
 uv run datamodel-codegen
@@ -82,23 +85,23 @@ uv run datamodel-codegen
 A pre-commit hook and a CI step run `uv run datamodel-codegen --check`. They fail if the committed models do not match the schema.
 
 ### Testing strategy
-CI runs all pre-commit hooks (lint, format, type check, lockfile, generated models) and then all tests with `pytest`. The tests run in the process, without a network or a container. `create_server` gets its handler and its token verifier through its parameters, so tests replace them with a mock or a fake.
+CI first builds the image from the [Dockerfile](../Dockerfile). The `ci` stage adds the dev tools to the same base as the shipped image. CI pushes it to the GitHub container registry, and the check job runs as a container job in this image. CI runs all pre-commit hooks (lint, format, type check, lockfile, generated models) and then all tests with `pytest`. The tests run in the process, without a network. They do not start the application container. `create_server` gets its handler and its token verifier through its parameters, so tests replace them with a mock or a fake.
 
 #### API tests
 The API is the contract with the agents. One shared set of test data checks every form of it.
 
-- Test data: [tests/data/schema](../tests/data/schema) has one JSON file per case, in `valid/` and `invalid/`. The file name says what the case checks, for example `comparison_with_null.json`. Every new rule in the schema needs a new invalid case. `tests/titanic_mcp/conftest.py` gives the cases to the tests as the parameters `valid_case` and `invalid_case`.
-- JSON Schema compliance ([test_schema.py](../tests/test_schema.py)): `api/schema.json` is a valid JSON Schema (draft 2020-12). It accepts every valid case and rejects every invalid case.
-- Pydantic models ([test_models.py](../tests/titanic_mcp/test_models.py)): the generated models accept and reject the same cases. This shows that the generator kept every rule of the schema.
-- Published schema ([test_published_schema.py](../tests/titanic_mcp/test_published_schema.py)): the schema that FastMCP publishes accepts and rejects the same cases.
-- Descriptions for tool discovery ([test_published_descriptions.py](../tests/titanic_mcp/test_published_descriptions.py)): agents pick and fill the tool by its descriptions. The published tool description and field descriptions must equal those in `api/schema.json`. This test also fails when a top-level field is added or renamed in the schema, but not in the tool.
+- Test data: [tests/data/input_schema](../tests/data/input_schema) (input) and [tests/data/output_schema](../tests/data/output_schema) (output) have one JSON file per case, in `valid/` and `invalid/`. The file name says what the case checks, for example `embarked_code_instead_of_town.json`. Every new rule in a schema needs a new invalid case. `tests/conftest.py` gives the cases of one schema to the tests as the parameters `valid_input`, `invalid_input`, `valid_output` and `invalid_output`. Tests that are the same for both schemas use `valid_case` and `invalid_case`; these give the schema name and the case.
+- JSON Schema compliance ([test_schema.py](../tests/test_schema.py)): both files in `api/` are valid JSON Schemas (draft 2020-12). Each accepts its valid cases and rejects its invalid cases. The output row columns and dimension values equal those of the input schema.
+- Pydantic models ([test_models.py](../tests/titanic_mcp/test_models.py)): the generated input and output models accept and reject the same cases. This shows that the generator kept every rule of the schema.
+- Published schema ([test_published_schema.py](../tests/titanic_mcp/test_published_schema.py)): the input and output schemas that FastMCP publishes accept and reject the same cases.
+- Descriptions for tool discovery ([test_published_descriptions.py](../tests/titanic_mcp/test_published_descriptions.py)): discoverability is part of the contract, and this test covers it. Agents pick and fill the tool by its descriptions, and read the result by the descriptions of its columns. The published tool description and the field descriptions must equal those in `api/input_schema.json`. The published result description and the column descriptions must equal those in `api/output_schema.json`. A test also fails when a top-level field is added or renamed in a schema, but not in the tool. When you add a field or a column, give it a description and keep this test green.
 
 #### Server tests
 These tests use the real server from `create_server`. The FastMCP in-memory client tests the MCP protocol. The Starlette test client sends HTTP requests to the app, because the in-memory client skips authentication.
 
-- Tool call ([test_tool_call.py](../tests/titanic_mcp/test_tool_call.py)): the handler gets a typed `Query` and its rows come back as structured content. No invalid case reaches the handler, and the agent gets a tool error. A tool call without a session works (stateless HTTP).
+- Tool call ([test_tool_call.py](../tests/titanic_mcp/test_tool_call.py)): the handler gets a typed `Query` and its rows come back as structured content, without columns that the caller did not request. A row outside the output schema gives a tool error. No invalid case reaches the handler, and the agent gets a tool error. A tool call without a session works (stateless HTTP).
 - Authentication ([test_auth.py](../tests/titanic_mcp/test_auth.py)): a request without a token or with a rejected token gets HTTP 401. The dummy verifier accepts any token and writes a warning at start-up.
-- Tracing ([test_tracing.py](../tests/titanic_mcp/test_tracing.py)): a tool call creates the span `tools/call query`. The test collects spans with an in-memory exporter.
+- Tracing ([test_tracing.py](../tests/titanic_mcp/test_tracing.py)): a tool call creates the span `tools/call query`. The span contains the authenticated caller as `enduser.id`; FastMCP sets it. The test collects spans with an in-memory exporter.
 
 #### Not covered yet
 - Query builder and data access: not implemented yet. They need unit tests and integration tests against `data/titanic.db`.
@@ -111,7 +114,7 @@ These tests use the real server from `create_server`. The FastMCP in-memory clie
 - Real authentication and authorization mechanism (identity provider, token format, scopes). Needs an ADR before production use. See [ADR 0009](./adrs/0009-use-dummy-authentication-for-the-first-version.md).
 - Observability: logs and metrics. Traces are decided in [ADR 0008](./adrs/0008-use-opentelemetry-traces-for-observability.md).
 - Definition of each metric and dimension: null handling, `age_group` thresholds, result for an empty group.
-- Output format of `query`, row limit and query timeout.
+- Row limit and query timeout.
 - Format of validation errors.
 - Migration path from SQLite to a server database, if the project grows.
 

@@ -1,0 +1,13 @@
+{
+  "rows": [
+    {
+      "pclass": "Third",
+      "sex": "male",
+      "embarked": "Southampton",
+      "age_group": "adult",
+      "passenger_count": 1,
+      "survival_rate": 0,
+      "average_fare": 7.25
+    }
+  ]
+}

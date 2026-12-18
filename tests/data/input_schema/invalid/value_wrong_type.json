@@ -1,13 +1,13 @@
 {
   "metrics": [
-    "average_fare"
+    "passenger_count"
   ],
   "filters": [
     [
       {
         "dimension": "pclass",
-        "operator": "lt",
-        "value": 3
+        "operator": "eq",
+        "value": 1
       }
     ]
   ]

@@ -1,13 +1,13 @@
 {
   "metrics": [
-    "passenger_count"
+    "survival_rate"
   ],
   "filters": [
     [
       {
-        "dimension": "pclass",
+        "dimension": "age",
         "operator": "eq",
-        "value": "1"
+        "value": null
       }
     ]
   ]

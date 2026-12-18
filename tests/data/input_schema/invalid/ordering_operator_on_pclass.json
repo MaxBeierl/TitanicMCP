@@ -7,7 +7,7 @@
       {
         "dimension": "pclass",
         "operator": "lt",
-        "value": null
+        "value": "Third"
       }
     ]
   ]
