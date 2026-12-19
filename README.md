@@ -7,14 +7,14 @@ An MCP server that lets AI agents query the Titanic passenger database through o
 Docker must run. Run these commands from the repository root:
 
 ```
-scripts/build.sh    # build the CI image and the runtime image
 scripts/check.sh    # run pre-commit and the tests on the working tree
 scripts/serve.sh    # start the server on port 8000
+scripts/build.sh    # build the images only; the two scripts above do this already
 ```
 
 - `check.sh` passes extra arguments to pytest, for example `scripts/check.sh -q`.
 - `serve.sh` passes extra arguments to `docker run`, for example `-e OTEL_EXPORTER_OTLP_ENDPOINT=<url>`.
-- Run `build.sh` again after a change to the Dockerfile or the dependencies.
+- `build.sh` takes an optional target: `ci`, `runtime` or `all` (default), for example `scripts/build.sh ci`.
 
 Without Docker, use [uv](https://docs.astral.sh/uv/): `uv run pytest`, `uv run pre-commit run --all-files` and `uv run python -m titanic_mcp`.
 
