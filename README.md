@@ -23,8 +23,8 @@ Without Docker, use [uv](https://docs.astral.sh/uv/): `uv run pytest`, `uv run p
 | Path | Content |
 |---|---|
 | [api](api) | The contract: [input_schema.json](api/input_schema.json) for the tool input and [output_schema.json](api/output_schema.json) for its result. The code follows them. |
-| [src/titanic_mcp](src/titanic_mcp) | The server. `models` holds the Pydantic models generated from `api`; do not edit them by hand. |
-| [tests](tests) | Tests, with shared test data in `tests/data`. |
+| [src/titanic_mcp](src/titanic_mcp) | The server. `models` holds the Pydantic models generated from `api`; do not edit them by hand. `query_engine` translates a query into SQL and runs it. |
+| [tests](tests) | Tests, with shared test data in `tests/data`. `tests/data/sql_expressions` holds the expected SQL for each valid input. |
 | [data](data) | The SQLite database. |
 | [docs](docs) | Architecture and [decision records](docs/adrs). |
 | [adhoc_analysis](adhoc_analysis) | Notebooks for exploring the data. They are not part of the product. |

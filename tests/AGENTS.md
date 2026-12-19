@@ -5,3 +5,5 @@
 - test cases should test only one thing, i.e. one assertion per test case; if you need to test multiple things, split them into separate test cases
 - test everything just one time, i.e. do not duplicate test cases; if you need to test the same thing in different contexts, use parameterized tests or fixtures
 - never change existing tests without permission
+- test no implementation details, i.e. test the public API and not the internal implementation; if you need to test internal implementation, consider refactoring the code to make it more testable
+- prefer parameterized tests to make them easily extensible

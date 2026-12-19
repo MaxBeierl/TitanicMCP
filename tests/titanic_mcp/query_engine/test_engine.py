@@ -1,0 +1,66 @@
+import pytest
+from sqlalchemy import text
+from sqlalchemy.exc import OperationalError
+
+from titanic_mcp.models import Query, Row
+
+# Counts from the database, see adhoc_analysis/titanic_overview.ipynb
+PASSENGER_COUNT = 891
+SURVIVORS = 342
+UNKNOWN_AGE = 177
+UNKNOWN_EMBARKED = 2
+
+
+def _rows(query_engine, **arguments) -> list[Row]:
+    return query_engine(Query.model_validate(arguments))
+
+
+def test_every_valid_input_runs_on_the_database(query_engine, valid_input):
+    assert _rows(query_engine, **valid_input)
+
+
+def test_passenger_count_counts_all_passengers(query_engine):
+    (row,) = _rows(query_engine, metrics=["passenger_count"])
+    assert row.passenger_count == PASSENGER_COUNT
+
+
+def test_survival_rate_is_the_share_of_survivors(query_engine):
+    (row,) = _rows(query_engine, metrics=["survival_rate"])
+    assert row.survival_rate == pytest.approx(SURVIVORS / PASSENGER_COUNT)
+
+
+def test_groups_include_unknown_values(query_engine):
+    rows = _rows(query_engine, metrics=["passenger_count"], group_bys=["embarked", "age_group"])
+    assert sum(row.model_dump()["passenger_count"] for row in rows) == PASSENGER_COUNT
+
+
+@pytest.mark.parametrize(
+    ("filtered", "expected"), [("age", UNKNOWN_AGE), ("embarked", UNKNOWN_EMBARKED)]
+)
+def test_eq_null_matches_unknown_values(query_engine, filtered, expected):
+    condition = {"dimension": filtered, "operator": "eq", "value": None}
+    (row,) = _rows(query_engine, metrics=["passenger_count"], filters=[[condition]])
+    assert row.passenger_count == expected
+
+
+def test_age_group_is_unknown_exactly_when_age_is_unknown(query_engine):
+    condition = {"dimension": "age_group", "operator": "eq", "value": None}
+    (row,) = _rows(query_engine, metrics=["passenger_count"], filters=[[condition]])
+    assert row.passenger_count == UNKNOWN_AGE
+
+
+def test_metrics_without_matching_passengers_are_null(query_engine):
+    condition = {"dimension": "age", "operator": "lt", "value": 0}
+    (row,) = _rows(query_engine, metrics=["average_fare"], filters=[[condition]])
+    assert row.average_fare is None
+
+
+def test_rows_contain_only_the_requested_columns(query_engine):
+    (row,) = _rows(query_engine, metrics=["average_fare"])
+    assert row.model_dump(exclude_unset=True).keys() == {"average_fare"}
+
+
+def test_database_of_the_default_query_engine_rejects_writes(query_engine):
+    # access private property as workaround
+    with query_engine._engine.connect() as connection, pytest.raises(OperationalError):
+        connection.execute(text("CREATE TABLE intruder (id INTEGER)"))

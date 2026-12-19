@@ -31,9 +31,19 @@ This project should solve the following assignment, given in German
 - API: typed and validated input and output, API-first approach, stable interface, defined in a single source of truth
 - cloud native: containerized, stateless, scalable
 - observability: logging, metrics, tracing
-- security: authentication, authorization
+- security: authentication, authorization, read-only database connection
 - testability: include unit tests, integration tests, end-to-end tests; run in CI; build testable code
 - extensible: the server must be extensible to support new metrics, dimensions and operators; the interface must stay stable while the data model grows
+
+### Domain specific questions
+The meaning of each metric and dimension is a domain question. The domain experts must answer it; the code only implements the answer. Example: the age groups of `age_group`.
+
+| Group | Age in years |
+|---|---|
+| child | less than 18 |
+| adult | 18 or more, less than 60 |
+| senior | 60 or more |
+| unknown | age is unknown; the API shows this group as `null`, as for all unknown values |
 
 ## Constraints
 - for the first demo, a common laptop must be sufficient as a runtime
@@ -55,6 +65,70 @@ The server has one MCP tool, `query` (see [ADR 0001](./adrs/0001-use-single-quer
 | Validator | The Pydantic models generated from the JSON schema. FastMCP validates the tool input with them before our code runs. Rejects all invalid input before any query runs. Gives typed access to the input. |
 | Query builder | Translates the typed input into a parameterized SQLAlchemy statement. Holds the SQL expression for each metric and dimension. Agents never send SQL. |
 | Data access | Runs the statement on a read-only SQLAlchemy connection. Applies the timeout and the row limit. Returns rows. |
+
+The query builder and data access live in [src/titanic_mcp/query_engine](../src/titanic_mcp/query_engine):
+
+| Class | Responsibility |
+|---|---|
+| `PASSENGERS` (`source.py`) | One flat row per passenger. Holds the joins, the null cleanup and the derived columns, for example `age_group`. Only this part knows the tables. |
+| `MetricMapper`, `DimensionMapper`, `FilterMapper` | Map each metric, dimension and filter condition to a SQLAlchemy expression on `PASSENGERS`. |
+| `QueryMapper` | Combines the three mappers into one `SELECT` statement. The mappers are optional constructor arguments; without them, it creates the default mappers. |
+| `QueryEngine` | The handler of the `query` tool. Gets the mapper and a SQLAlchemy engine through its constructor. Only the engine knows the backend; all other code is backend agnostic. Runs the statement and validates each row with the output model. |
+| `create_default_query_engine` | Factory without parameters. Creates a `QueryEngine` with the default mappers and an engine that opens `data/titanic.db` read-only. `__main__.py` calls only this factory. |
+
+The derived columns are in a subquery, so `GROUP BY` refers to a plain column. If `GROUP BY` repeated an expression with bound parameters, strict databases would reject the statement.
+
+#### Dependencies of the classes
+
+The diagram shows the objects that `__main__.py` connects in the running server. The box shows the package `query_engine`.
+
+```mermaid
+classDiagram
+    class FastMCP {
+        <<FastMCP>>
+        +query(metrics, group_bys, filters) QueryResult
+    }
+    class AllowAllVerifier {
+        +verify_token(token) AccessToken
+    }
+    class Engine {
+        <<SQLAlchemy>>
+    }
+    namespace query_engine {
+        class QueryEngine {
+            +call(query) list~Row~
+        }
+        class QueryMapper {
+            +map(query) Select
+        }
+        class MetricMapper {
+            +map(metric) ColumnElement
+        }
+        class DimensionMapper {
+            +map(dimension) ColumnElement
+        }
+        class FilterMapper {
+            +map(filters) list~ColumnElement~
+            +condition(condition) ColumnElement
+        }
+        class PASSENGERS {
+            <<subquery>>
+        }
+    }
+    FastMCP --> QueryEngine : handler
+    FastMCP --> AllowAllVerifier : auth
+    QueryEngine --> QueryMapper : mapper
+    QueryEngine --> Engine : engine
+    QueryMapper --> MetricMapper : metrics
+    QueryMapper --> DimensionMapper : dimensions
+    QueryMapper --> FilterMapper : filters
+    FilterMapper --> DimensionMapper : dimensions
+    QueryMapper ..> PASSENGERS
+    MetricMapper ..> PASSENGERS
+    DimensionMapper ..> PASSENGERS
+```
+
+Solid arrows show injected dependencies, labelled with the parameter. Dashed arrows show the use of the module constant `PASSENGERS`.
 
 Each component gets its dependencies through its constructor (dependency injection). Tests can then replace the database or the validator with a fake.
 
@@ -103,8 +177,14 @@ These tests use the real server from `create_server`. The FastMCP in-memory clie
 - Authentication ([test_auth.py](../tests/titanic_mcp/test_auth.py)): a request without a token or with a rejected token gets HTTP 401. The dummy verifier accepts any token and writes a warning at start-up.
 - Tracing ([test_tracing.py](../tests/titanic_mcp/test_tracing.py)): a tool call creates the span `tools/call query`. The span contains the authenticated caller as `enduser.id`; FastMCP sets it. The test collects spans with an in-memory exporter.
 
+#### Query engine tests
+The tests are in [tests/titanic_mcp/query_engine](../tests/titanic_mcp/query_engine).
+
+- Mappers: the tests read every metric, every dimension and every combination of condition variant, operator and value from the generated models. An extension of the API thus extends the tests, and a value type without test values fails the test. Separate tests check how null values are matched.
+- SQL statements ([test_mapper.py](../tests/titanic_mcp/query_engine/test_mapper.py)): for each valid input in `tests/data/input_schema/valid`, [tests/data/sql_expressions](../tests/data/sql_expressions) has the expected SQL in a file with the same name. The test renders generic ANSI SQL and ignores layout differences.
+- Integration ([test_engine.py](../tests/titanic_mcp/query_engine/test_engine.py)): the query engine runs every valid input against `data/titanic.db`, with known counts for the metrics and the unknown values. The engine of the default query engine cannot write to the database.
+
 #### Not covered yet
-- Query builder and data access: not implemented yet. They need unit tests and integration tests against `data/titanic.db`.
 - End-to-end test: start the container and call the tool over HTTP. This also covers the wiring in `__main__.py`.
 
 ## Open issues
@@ -113,7 +193,7 @@ These tests use the real server from `create_server`. The FastMCP in-memory clie
 - Transport: stdio or streamable HTTP. A zero trust deployment needs HTTP. Check FastMCP's stateless HTTP mode for scaling.
 - Real authentication and authorization mechanism (identity provider, token format, scopes). Needs an ADR before production use. See [ADR 0009](./adrs/0009-use-dummy-authentication-for-the-first-version.md).
 - Observability: logs and metrics. Traces are decided in [ADR 0008](./adrs/0008-use-opentelemetry-traces-for-observability.md).
-- Definition of each metric and dimension: null handling, `age_group` thresholds, result for an empty group.
+- Definition of each metric and dimension: null handling, result for an empty group. For the answered questions, see [Domain specific questions](#domain-specific-questions).
 - Row limit and query timeout.
 - Format of validation errors.
 - Migration path from SQLite to a server database, if the project grows.
