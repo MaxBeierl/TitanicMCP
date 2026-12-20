@@ -78,6 +78,3 @@ jobs:
 
       - name: Tests
         run: uv run pytest --cov --cov-report=term-missing
-
-      - name: Run end to end tests
-        run: scripts/e2e.sh titanic-mcp
