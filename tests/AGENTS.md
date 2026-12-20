@@ -7,3 +7,4 @@
 - never change existing tests without permission
 - test no implementation details, i.e. test the public API and not the internal implementation; if you need to test internal implementation, consider refactoring the code to make it more testable
 - prefer parameterized tests to make them easily extensible
+- Implement cross-cutting concerns as decorators, not inline (e.g. by tracing implementation) to increase testability and reduce coupling between concerns to make them easier to change.

@@ -63,6 +63,20 @@ curl -s http://localhost:8000/mcp \
        "params": {"name": "query", "arguments": {"metrics": ["survival_rate"], "group_bys": ["pclass"]}}}'
 ```
 
+To send the content of a file, for example a test input, as the tool arguments, let `jq` build the request. Then `sed` takes the `data:` line out of the event, and `jq` prints the result:
+
+```
+jq -c '{jsonrpc: "2.0", id: 1, method: "tools/call", params: {name: "query", arguments: .}}' \
+    tests/data/input_schema/valid/filter_eq.json |
+  curl -s http://localhost:8000/mcp \
+    -H 'Authorization: Bearer <token>' \
+    -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    -d @- |
+  sed -n 's/^data: //p' |
+  jq '.result.structuredContent'
+```
+
 `GET /health` needs no token. It returns 200 when the server can read the database, else 503.
 
 ## Project structure
@@ -73,7 +87,7 @@ curl -s http://localhost:8000/mcp \
 | [src/titanic_mcp](src/titanic_mcp) | The server. `models` holds the Pydantic models generated from `api`; do not edit them by hand. `query_engine` translates a query into SQL and runs it. |
 | [tests](tests) | Tests, with shared test data in `tests/data`. `tests/data/sql_expressions` holds the expected SQL for each valid input. |
 | [data](data) | The SQLite database. |
-| [docs](docs) | Architecture and [decision records](docs/adrs). |
+| [docs](docs) | Architecture, [decision records](docs/adrs) and [how we work with AI](docs/ai_usage/development_concept.md). |
 | [adhoc_analysis](adhoc_analysis) | Notebooks for exploring the data. They are not part of the product. |
 | [scripts](scripts) | Helper scripts for the container workflows above. |
 | [Dockerfile](Dockerfile) | Builds the runtime image and the CI image. |
