@@ -33,8 +33,8 @@ mcp() {
 
 # Agents discover the tool and its documentation through tools/list
 tools=$(mcp '"method": "tools/list"') || fail "tool list"
-# Only 4 levels deep, so that the schemas do not fill the log
-jq '.result | delpaths([path(..) | select(length > 4)])' <<<"$tools"
+# Only 5 levels deep, so that the schemas do not fill the log
+jq '.result | delpaths([path(..) | select(length > 5)])' <<<"$tools"
 jq -e --arg description "$(jq -r .description api/input_schema.json)" '
   .result.tools as $tools
   | ($tools | length) == 1
@@ -44,11 +44,17 @@ jq -e --arg description "$(jq -r .description api/input_schema.json)" '
   and ($tools[0].outputSchema | type) == "object"' <<<"$tools" >/dev/null \
   || fail "unexpected tool list"
 
-# Every valid input of the schema tests must give a result. New files in the directory apply at once.
+# Every valid input of the schema tests must give the expected output of the same name. New files in
+# the directory apply at once.
 for input in tests/data/input_schema/valid/*.json; do
+  expected=tests/data/expected_output/$(basename "$input")
+  [[ -f $expected ]] || fail "no expected output for $input"
   response=$(mcp '"method": "tools/call",
     "params": {"name": "query", "arguments": '"$(jq -c . "$input")"'}') || fail "tool call $input"
-  jq -e '.result.isError != true and (.result.structuredContent.rows | type) == "array"' \
+  # No row order is guaranteed, and the expected numbers have 6 decimals
+  jq -e --slurpfile expected "$expected" '
+    def comparable: .rows | map(map_values(if type == "number" then . * 1e6 | round / 1e6 else . end)) | sort;
+    .result.isError != true and (.result.structuredContent | comparable) == ($expected[0] | comparable)' \
     <<<"$response" >/dev/null || fail "unexpected tool result for $input: $response"
 done
 

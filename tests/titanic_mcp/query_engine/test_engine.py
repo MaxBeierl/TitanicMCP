@@ -1,8 +1,11 @@
+import json
+from pathlib import Path
+
 import pytest
 from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
 
-from titanic_mcp.models import Query, Row
+from titanic_mcp.models import Query, QueryResult, Row
 from titanic_mcp.query_engine import QueryEngine
 
 # Counts from the database, see adhoc_analysis/titanic_overview.ipynb
@@ -11,13 +14,31 @@ SURVIVORS = 342
 UNKNOWN_AGE = 177
 UNKNOWN_EMBARKED = 2
 
+EXPECTED = Path(__file__).parents[2] / "data" / "expected_output"
+
 
 def _rows(query_engine, **arguments) -> list[Row]:
     return query_engine(Query.model_validate(arguments))
 
 
-def test_every_valid_input_runs_on_the_database(query_engine, valid_input):
-    assert _rows(query_engine, **valid_input)
+def _comparable(rows: list[Row]) -> list[str]:
+    """No row order is guaranteed, and the expected floats have 6 decimals."""
+    return sorted(
+        json.dumps(
+            {
+                k: round(v, 6) if isinstance(v, float) else v
+                for k, v in row.model_dump(exclude_unset=True).items()
+            },
+            sort_keys=True,
+        )
+        for row in rows
+    )
+
+
+def test_every_valid_input_gives_its_expected_output(query_engine, valid_input_named):
+    name, case = valid_input_named
+    expected = QueryResult.model_validate_json((EXPECTED / f"{name}.json").read_text())
+    assert _comparable(query_engine(Query.model_validate(case))) == _comparable(expected.rows)
 
 
 def test_passenger_count_counts_all_passengers(query_engine):

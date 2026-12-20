@@ -23,7 +23,7 @@ The tests are in [tests/titanic_mcp/query_engine](../tests/titanic_mcp/query_eng
 
 - Mappers: the tests read every metric, every dimension and every combination of condition variant, operator and value from the generated models. An extension of the API thus extends the tests, and a value type without test values fails the test. Separate tests check how null values are matched.
 - SQL statements ([test_mapper.py](../tests/titanic_mcp/query_engine/test_mapper.py)): for each valid input in `tests/data/input_schema/valid`, [tests/data/sql_expressions](../tests/data/sql_expressions) has the expected SQL in a file with the same name. The test renders generic ANSI SQL and ignores layout differences.
-- Integration ([test_engine.py](../tests/titanic_mcp/query_engine/test_engine.py)): the query engine runs every valid input against `data/titanic.db`, with known counts for the metrics and the unknown values. The engine of the default query engine cannot write to the database. The query engine is healthy with the database and unhealthy without it.
+- Integration ([test_engine.py](../tests/titanic_mcp/query_engine/test_engine.py)): for each valid input, [tests/data/expected_output](../tests/data/expected_output) has the expected result in a file with the same name. The test parses input and output as models and runs the query against `data/titanic.db`. It ignores the row order, and compares numbers with 6 decimals. For a new case, check the expected output independently, for example against the [notebook](../adhoc_analysis/titanic_overview.ipynb); do not copy the output of the engine. Further tests check known counts for the metrics and the unknown values. The engine of the default query engine cannot write to the database. The query engine is healthy with the database and unhealthy without it.
 
 ## Tests per step (to discuss)
 The table maps the steps of the [request flow](architecture.md#request-flow) to the tests that check them.
@@ -43,4 +43,7 @@ To discuss:
 - Steps 2 and 3 run inside FastMCP. Our tests check its behaviour through the public interface, not its code.
 
 ## End-to-end test
-[scripts/e2e.sh](../scripts/e2e.sh) starts the runtime image and calls it over HTTP: the health check, a request without a token (401), the tool list with the documentation of the tool, and a tool call for each valid test input of the input schema (new files apply at once). This covers the image and the wiring in `__main__.py`. CI runs it after it builds the runtime image.
+[scripts/e2e.sh](../scripts/e2e.sh) starts the runtime image and calls it over HTTP: the health check, a request without a token (401), the tool list with the documentation of the tool, and a tool call for each valid test input of the input schema, compared with its expected output (new files apply at once). This covers the image and the wiring in `__main__.py`. CI runs it after it builds the runtime image.
+
+## Review of the test cases
+[adhoc_analysis/test_case_review.ipynb](../adhoc_analysis/test_case_review.ipynb) helps a human to review the query test cases. For each valid input, it shows the input and the expected output, prints the expected SQL and runs it on the database with `sqlite3`, without the server. The input and the expected output in the notebook are copies: when a case changes or a new case is added, update the notebook too.

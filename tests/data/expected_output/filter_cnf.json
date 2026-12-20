@@ -1,0 +1,16 @@
+{
+  "rows": [
+    {
+      "pclass": "First",
+      "survival_rate": 0.974026
+    },
+    {
+      "pclass": "Second",
+      "survival_rate": 0.903226
+    },
+    {
+      "pclass": "Third",
+      "survival_rate": 0.41791
+    }
+  ]
+}

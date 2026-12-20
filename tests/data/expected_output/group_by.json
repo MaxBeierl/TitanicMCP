@@ -1,0 +1,40 @@
+{
+  "rows": [
+    {
+      "pclass": "Second",
+      "sex": "male",
+      "passenger_count": 108,
+      "survival_rate": 0.157407
+    },
+    {
+      "pclass": "First",
+      "sex": "male",
+      "passenger_count": 122,
+      "survival_rate": 0.368852
+    },
+    {
+      "pclass": "Third",
+      "sex": "female",
+      "passenger_count": 144,
+      "survival_rate": 0.5
+    },
+    {
+      "pclass": "Third",
+      "sex": "male",
+      "passenger_count": 347,
+      "survival_rate": 0.135447
+    },
+    {
+      "pclass": "Second",
+      "sex": "female",
+      "passenger_count": 76,
+      "survival_rate": 0.921053
+    },
+    {
+      "pclass": "First",
+      "sex": "female",
+      "passenger_count": 94,
+      "survival_rate": 0.968085
+    }
+  ]
+}
