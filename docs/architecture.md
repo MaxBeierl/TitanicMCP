@@ -192,6 +192,7 @@ CI runs all pre-commit hooks and all tests, and an end-to-end test against the r
 
 ### Data and scaling
 - Packaged SQLite: each instance has its own copy, so writes are not possible with horizontal scaling. Writes or a larger dataset need a central database and a migration path.
+- No data quality checks: the database is assumed to be correct and all data can be exposed to the users.
 - Load from many callers: no rate limit, concurrency limit or query timeout. Every query is small and fast today. We do not build what we do not need; we add a limit when production shows a problem. Easy fixes:
   - rate limit, preferably in the gateway, else per caller: `server.add_middleware(RateLimitingMiddleware(max_requests_per_second=10))`
   - concurrency limit (Uvicorn answers 503): `uvicorn_config={"limit_concurrency": 100}` in `server.run(...)`
