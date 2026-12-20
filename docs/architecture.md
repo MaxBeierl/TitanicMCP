@@ -238,41 +238,28 @@ To discuss:
 
 ## Open issues
 
-### To check
-- Real authentication mechanism (identity provider, token format). Needs an ADR before production use. See [ADR 0009](./adrs/0009-use-dummy-authentication-for-the-first-version.md).
-- Definition of each metric and dimension: null handling, result for an empty group. For the answered questions, see [Domain specific questions](#domain-specific-questions).
-- Migration path from SQLite to a server database, if the project grows.
+### Domain
+- Missing values and metric definitions: how unknown values (for example sex or age) behave in filters and metrics, and the result for an empty group. The domain experts must decide. See [Domain specific questions](#domain-specific-questions) and [ADR 0001](./adrs/0001-use-single-query-tool-for-mcp-interface.md).
 
-### final
-- Missing values: some data is unknown, for example sex or age. We must define how the server treats these values and the edge cases that result, for example in filters and metrics. This needs clarification with the domain experts. See [ADR 0001](./adrs/0001-use-single-query-tool-for-mcp-interface.md).
-- Pagination of results: not a priority for the current size of the dataset. Larger databases need it, so that results fit the context of the agents and can be processed by the server, the consumers and the network.
-- Packaged SQLite database: every instance contains its own copy of the database. With horizontal scaling, the copies cannot be kept consistent. This architecture therefore rules out write operations. If writes become necessary, we need a central datastore.
-- Error contract: not defined yet. When a request fails, the server must send a meaningful response, so that the caller can correct itself. The contract must define, for example, the error types, the structure of the response and how it points to the invalid part of the input.
-- Observability: traces exist ([ADR 0008](./adrs/0008-use-opentelemetry-traces-for-observability.md)). Still open:
-  - Logs: structured JSON logs with the trace ID in each entry, so that logs and traces can be correlated. Today the logs are plain text.
-  - Metrics: request count, latency and error rate, for example as OpenTelemetry metrics through the same exporter.
-  - The server does not flush the open span batch when it stops. The last spans can be lost.
-  - Alerting on error rate and latency, when the runtime is known.
-- Liveness and readiness: we must decide which probe uses `GET /health`. With the packaged SQLite database, a failed check means that the instance is broken, so a liveness probe can use it. With a central database, an outage of the database would then restart all replicas; a separate readiness probe is necessary. For now, there is no readiness probe.
-- Load from many callers: the server has no rate limit, no concurrency limit and no query timeout. With the current dataset, every query is fast and small. We do not build what we do not need; we add a limit only when we observe a problem in production. Easy fixes:
-  - Rate limit, preferably in the gateway of the platform; else in the server, per caller with `get_client_id`:
-    ```python
-    server.add_middleware(RateLimitingMiddleware(max_requests_per_second=10))
-    ```
-  - Concurrency limit; Uvicorn then answers with 503:
-    ```python
-    server.run(transport="http", stateless_http=True, uvicorn_config={"limit_concurrency": 100})
-    ```
-  - Query timeout, for a server database, for example PostgreSQL:
-    ```python
-    create_engine(url, connect_args={"options": "-c statement_timeout=5s"})
-    ```
-- Delivery pipeline: the target runtime is not known, so there is no delivery pipeline. CI builds and tests the runtime image, but does not publish it. When the runtime is known, we need:
-  - a push of the runtime image to a registry, tagged with the version and the commit
-  - deployment manifests for the runtime (for example a Helm chart), with the health probe, resources and replicas
-  - configuration and secrets per environment, for example the OTLP endpoint and the identity provider
-  - stages with promotion, for example dev, staging and production, with the end-to-end test against each stage
-- Quality gates: CI runs pre-commit and the tests only. Missing: a vulnerability scan of the image (for example Trivy), a dependency audit (for example pip-audit), automated dependency updates (for example Renovate) and other gates, for example agentic reviews.
+### API
+- Error contract: not defined. A failed request must tell the caller what to correct: error types, response structure and the invalid part of the input.
+- Pagination: not necessary for the current dataset. Larger databases need it, so that results fit the context of the agent.
+
+### Data and scaling
+- Packaged SQLite: each instance has its own copy, so writes are not possible with horizontal scaling. Writes or a larger dataset need a central database and a migration path.
+- Load from many callers: no rate limit, concurrency limit or query timeout. Every query is small and fast today. We do not build what we do not need; we add a limit when production shows a problem. Easy fixes:
+  - rate limit, preferably in the gateway, else per caller: `server.add_middleware(RateLimitingMiddleware(max_requests_per_second=10))`
+  - concurrency limit (Uvicorn answers 503): `uvicorn_config={"limit_concurrency": 100}` in `server.run(...)`
+  - query timeout on a server database, for example PostgreSQL: `connect_args={"options": "-c statement_timeout=5s"}`
+
+### Operations
+- Authentication: the dummy verifier must be replaced (identity provider, token format). Needs an ADR before production. See [ADR 0009](./adrs/0009-use-dummy-authentication-for-the-first-version.md).
+- Observability: traces exist ([ADR 0008](./adrs/0008-use-opentelemetry-traces-for-observability.md)). Missing: structured JSON logs with the trace ID, metrics (request count, latency, error rate), alerting, and a flush of open spans when the server stops.
+- Health probes: `GET /health` can be the liveness probe with the packaged SQLite. With a central database, a database outage would restart all replicas, so a separate readiness probe is then necessary.
+
+### Delivery
+- Delivery pipeline: the target runtime is not known. CI builds and tests the image, but does not publish it. Necessary later: image push to a registry (tag with version and commit), deployment manifests (for example Helm, with probes, resources and replicas), configuration and secrets per environment, and stages with promotion and the end-to-end test.
+- Quality gates: CI runs only pre-commit and the tests. Missing: image vulnerability scan (for example Trivy), dependency audit (for example pip-audit), automated dependency updates (for example Renovate) and agentic reviews.
 
 ## Architecture Design Decisions (ADRs)
-Can be found in [docs/adrs](./adrs). Due to scope of the project a simplified structure is used. For further explanation, refer to th e [ADR skill](../../../.claude/skills/adr/SKILL.md).
+Can be found in [docs/adrs](./adrs). Due to scope of the project a simplified structure is used. For further explanation, refer to the [ADR skill](../.claude/skills/adr/SKILL.md).
