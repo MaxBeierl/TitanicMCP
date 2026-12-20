@@ -14,14 +14,12 @@ This project should solve the following assignment, given in German
 >
 > Nutze dazu etwa 8h \[d\]einer Zeit.
 
-
 ## Assumptions
 - analytical dataset, therefore MCP is read-only
 - a containerized, stateless application gives sufficient freedom for later production deployment
 - since the data never changes while the server runs, every instance can contain its own copy of the database and the server can scale horizontally (see open issue on the packaged SQLite database)
 - the server will be deployed in a zero trust environment
 - no table/row level security required; everybody with access to the MCP server has access to all data in the database; therefore the server needs authentication, but no authorization
-
 
 ## Requirements
 
@@ -48,7 +46,7 @@ The meaning of each metric and dimension is a domain question. The domain expert
 ## Constraints
 - for the first demo, a common laptop must be sufficient as a runtime
 - Technology stack, as decided in the ADRs:
-  - MCP layer: FastMCP ([ADR 0002](./adrs/0002-use-fastmcp-as-mcp-layer.md))
+  - MCP layer: FastMCP ([ADR 0002](./adrs/0002-use-fastmcp-as-mcp-layer.md)), stateless streamable HTTP ([ADR 0004](./adrs/0004-use-stateless-http-mode.md))
   - Validation and typed input: generated Pydantic models ([ADR 0003](./adrs/0003-generate-pydantic-models-from-json-schema.md))
   - Query builder and data access: SQLAlchemy ([ADR 0005](./adrs/0005-use-sqlalchemy-core-as-query-builder.md), [ADR 0006](./adrs/0006-use-sqlalchemy-engine-for-data-access.md))
   - Tracing: OpenTelemetry ([ADR 0008](./adrs/0008-use-opentelemetry-traces-for-observability.md))
@@ -63,20 +61,18 @@ The server has one MCP tool, `query` (see [ADR 0001](./adrs/0001-use-single-quer
 |---|---|
 | MCP layer | Exposes the `query` tool. Publishes the input and output schemas that FastMCP builds from the generated models. The output model validates the result. Handles transport, authentication and error responses. Masks the details of unexpected errors. Serves `GET /health` without a token. |
 | Validator | The Pydantic models generated from the JSON schema. FastMCP validates the tool input with them before our code runs. Rejects all invalid input before any query runs. Gives typed access to the input. |
-| Query builder | Translates the typed input into a parameterized SQLAlchemy statement. Holds the SQL expression for each metric and dimension. Agents never send SQL. |
-| Data access | Runs the statement on a read-only SQLAlchemy connection. Applies the timeout and the row limit. Returns rows. |
+| Query engine | Translates the typed input into a parameterized SQLAlchemy statement and runs it on a read-only connection. Holds the SQL expression for each metric and dimension. Agents never send SQL. |
+| Cross-cutting | `auth.py` (dummy token verifier), `health.py` (`GET /health`), `tracing.py` (wrappers that add spans; no tracing code in the control flow). `__main__.py` connects all parts. |
 
-The query builder and data access live in [src/titanic_mcp/query_engine](../src/titanic_mcp/query_engine):
+The query engine lives in [src/titanic_mcp/query_engine](../src/titanic_mcp/query_engine):
 
 | Class | Responsibility |
 |---|---|
-| `PASSENGERS` (`source.py`) | One flat row per passenger. Holds the joins, the null cleanup and the derived columns, for example `age_group`. Only this part knows the tables. |
+| `PASSENGERS` (`source.py`) | One flat row per passenger, as a subquery. Holds the joins, the null cleanup and the derived columns, for example `age_group`. Only this part knows the tables. `GROUP BY` then refers to plain columns, which strict databases require. |
 | `MetricMapper`, `DimensionMapper`, `FilterMapper` | Map each metric, dimension and filter condition to a SQLAlchemy expression on `PASSENGERS`. |
 | `QueryMapper` | Combines the three mappers into one `SELECT` statement. The mappers are optional constructor arguments; without them, it creates the default mappers. |
 | `QueryEngine` | The handler of the `query` tool. Gets the mapper and a SQLAlchemy engine through its constructor. Only the engine knows the backend; all other code is backend agnostic. Runs the statement and validates each row with the output model. `is_healthy` reads the source tables for the health check. |
-| `create_default_query_engine` | Factory with the database path as its only parameter. Creates a `QueryEngine` with the default mappers and an engine that opens the database read-only, by default `data/titanic.db`. `__main__.py` calls only this factory. |
-
-The derived columns are in a subquery, so `GROUP BY` refers to a plain column. If `GROUP BY` repeated an expression with bound parameters, strict databases would reject the statement.
+| `create_default_query_engine` | Factory with the database path as its only parameter, by default `data/titanic.db`. Creates a `QueryEngine` with the default mappers and a traced engine that opens the database read-only. |
 
 #### Dependencies of the classes
 
@@ -131,12 +127,12 @@ classDiagram
 
 Solid arrows show injected dependencies, labelled with the parameter. Dashed arrows show the use of the module constant `PASSENGERS`.
 
-Each component gets its dependencies through its constructor (dependency injection). Tests can then replace the database or the validator with a fake.
+Each component gets its dependencies through its constructor or factory (dependency injection). Tests can then replace the handler, the token verifier, the mappers or the database engine.
 
 ### Request flow
 1. An agent calls `query` with `metrics`, `group_bys` and `filters`.
 2. The MCP layer authenticates the caller.
-3. The validator checks the input and builds the model. On failure, the server returns a structured error and does not touch the database.
+3. The validator checks the input and builds the model. On failure, the server returns a tool error with the validation details and does not touch the database.
 4. The query builder creates the SQL statement and its parameters.
 5. Data access runs the statement and returns the rows.
 6. The MCP layer returns the result to the agent.
@@ -172,22 +168,15 @@ flowchart TD
 ### Deployment
 - One container image. The application is stateless, so we can run several replicas.
 - The database file is read-only. For the demo, the image contains it or a read-only volume provides it.
-- The [Dockerfile](../Dockerfile) builds the image. The container writes logs to stdout. It exports traces with OpenTelemetry, configured through `OTEL_*` environment variables. Tracing is off by default; to enable it, the deployment sets `OTEL_TRACES_EXPORTER=otlp` and `OTEL_EXPORTER_OTLP_ENDPOINT`. [compose.yaml](../compose.yaml) shows this with Jaeger, for local use only.
-- The platform probes `GET /health`. It returns 503 when the server cannot read the database.
-- `TITANIC_MCP_DATABASE` sets the path of the database file. The image sets it; without it, the server uses `data/titanic.db` in the working directory.
-- CI runs the unit tests, the integration tests and the end-to-end test, and builds the image.
+- The [Dockerfile](../Dockerfile) builds the image. `TITANIC_MCP_DATABASE` sets the database path; without it, the server uses `data/titanic.db` in the working directory.
+- Logs go to stdout. Tracing is off by default; `OTEL_TRACES_EXPORTER=otlp` and `OTEL_EXPORTER_OTLP_ENDPOINT` enable it. [compose.yaml](../compose.yaml) shows this with Jaeger, for local use only.
+- `GET /health` returns 503 when the server cannot read the database.
 
 ### Single source of truth
-The input schema holds the names of all metrics and dimensions. The output schema repeats them as row columns; a test checks that the names and the dimension values are equal. The query builder holds their meaning (the SQL). A test must check that both lists are equal, so that no second list can drift.
+The input schema holds the names of all metrics and dimensions. The output schema repeats them as row columns, and the query engine holds their meaning (the SQL). Tests check that the output schema has the same names and dimension values as the input schema, and that the query engine maps every metric and dimension of the input schema.
 
 ### Changing the API
-The Pydantic models in `src/titanic_mcp/models/` are generated from the schemas in `api/`, one module per schema. After every schema change, generate them again and commit the schema and the models:
-
-```bash
-uv run datamodel-codegen
-```
-
-A pre-commit hook and a CI step run `uv run datamodel-codegen --check`. They fail if the committed models do not match the schema.
+The Pydantic models in `src/titanic_mcp/models/` are generated from the schemas in `api/`, one module per schema. After every schema change, run `uv run datamodel-codegen` and commit the schema and the models. Pre-commit (locally and in CI) runs `uv run datamodel-codegen --check` and fails if they do not match.
 
 ### Testing strategy
 CI runs all pre-commit hooks and all tests, and an end-to-end test against the runtime image. The API tests check the schemas, the generated models and the published tool with one shared set of test cases. The query engine tests derive their cases from the generated models, so an API extension extends the tests. For the details and the mapping of tests to the request flow, see [testing.md](testing.md).
