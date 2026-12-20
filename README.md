@@ -2,9 +2,16 @@
 
 An MCP server that lets AI agents query the Titanic passenger database through one `query` tool. For the requirements and the design, see [docs/architecture.md](docs/architecture.md).
 
+## Get to know the project
+
+1. Read [docs/architecture.md](docs/architecture.md) for the context, the requirements and the solution.
+2. Run `scripts/demo.sh` (see [Quick start](#quick-start)) and send your own tool calls with curl, or connect an agent (see [Connect to the server](#connect-to-the-server)).
+3. Read the [ADRs](docs/adrs) and the [tests](tests) to see the design decisions and their trade-offs.
+4. See how AI was used in [docs/ai_usage/development_concept.md](docs/ai_usage/development_concept.md).
+
 ## Quick start
 
-Docker must run, `jq` must be installed. Run these commands from the repository root:
+You need a running Docker with the Compose plugin (`docker compose`) and `jq`. Run these commands from the repository root:
 
 ```
 scripts/check.sh    # run pre-commit and the tests on the working tree
@@ -21,7 +28,7 @@ scripts/build.sh    # build the images only; the scripts above do this already
 
 Without Docker, use [uv](https://docs.astral.sh/uv/): `uv run pytest`, `uv run pre-commit run --all-files` and `uv run python -m titanic_mcp`. The notebooks need the `analysis` group: `uv run --group analysis jupyter notebook`.
 
-## Connect an agent
+## Connect to the server
 
 The server speaks MCP over streamable HTTP at `/mcp` and needs a bearer token. For now, it accepts every token ([ADR 0009](docs/adrs/0009-use-dummy-authentication-for-the-first-version.md)). The agent finds the `query` tool and its parameters through MCP; it needs no other documentation.
 
