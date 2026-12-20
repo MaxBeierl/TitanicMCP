@@ -4,19 +4,55 @@ An MCP server that lets AI agents query the Titanic passenger database through o
 
 ## Quick start
 
-Docker must run. Run these commands from the repository root:
+Docker must run, `jq` must be installed. Run these commands from the repository root:
 
 ```
 scripts/check.sh    # run pre-commit and the tests on the working tree
+scripts/e2e.sh      # start the runtime image and call it over HTTP
 scripts/serve.sh    # start the server on port 8000
-scripts/build.sh    # build the images only; the two scripts above do this already
+scripts/demo.sh     # start the server on port 8000 with Jaeger for traces
+scripts/build.sh    # build the images only; the scripts above do this already
 ```
 
 - `check.sh` passes extra arguments to pytest, for example `scripts/check.sh -q`.
 - `serve.sh` passes extra arguments to `docker run`, for example `-e OTEL_EXPORTER_OTLP_ENDPOINT=<url>`.
+- `demo.sh` passes extra arguments to `docker compose up`, for example `--force-recreate`. It sends some tool calls; to see their traces, open the Jaeger UI at http://localhost:16686 and select the service `titanic-mcp`.
 - `build.sh` takes an optional target: `ci`, `runtime` or `all` (default), for example `scripts/build.sh ci`.
 
-Without Docker, use [uv](https://docs.astral.sh/uv/): `uv run pytest`, `uv run pre-commit run --all-files` and `uv run python -m titanic_mcp`.
+Without Docker, use [uv](https://docs.astral.sh/uv/): `uv run pytest`, `uv run pre-commit run --all-files` and `uv run python -m titanic_mcp`. The notebooks need the `analysis` group: `uv run --group analysis jupyter notebook`.
+
+## Connect an agent
+
+The server speaks MCP over streamable HTTP at `/mcp` and needs a bearer token. For now, it accepts every token ([ADR 0009](docs/adrs/0009-use-dummy-authentication-for-the-first-version.md)). The agent finds the `query` tool and its parameters through MCP; it needs no other documentation.
+
+Configuration for MCP clients:
+
+```json
+{
+  "mcpServers": {
+    "titanic": {
+      "type": "http",
+      "url": "http://localhost:8000/mcp",
+      "headers": {"Authorization": "Bearer <token>"}
+    }
+  }
+}
+```
+
+Python, with the FastMCP client:
+
+```python
+from fastmcp import Client
+from fastmcp.client.auth import BearerAuth
+
+async with Client("http://localhost:8000/mcp", auth=BearerAuth("<token>")) as client:
+    result = await client.call_tool(
+        "query", {"metrics": ["survival_rate"], "group_bys": ["pclass"]}
+    )
+    print(result.structured_content)
+```
+
+`GET /health` needs no token. It returns 200 when the server can read the database, else 503.
 
 ## Project structure
 
@@ -30,6 +66,7 @@ Without Docker, use [uv](https://docs.astral.sh/uv/): `uv run pytest`, `uv run p
 | [adhoc_analysis](adhoc_analysis) | Notebooks for exploring the data. They are not part of the product. |
 | [scripts](scripts) | Helper scripts for the container workflows above. |
 | [Dockerfile](Dockerfile) | Builds the runtime image and the CI image. |
+| [compose.yaml](compose.yaml) | Local demo: the server with Jaeger. Not for deployment. |
 
 ## Generated models
 

@@ -25,12 +25,15 @@ COPY tests ./tests
 # Last stage = default target: the image we ship
 FROM base AS runtime
 
-# Tracing export is configured here, not in code (ADR 0008); set the endpoint at deploy time
+# Tracing export is configured here, not in code (ADR 0008). To enable it, set
+# OTEL_TRACES_EXPORTER=otlp and OTEL_EXPORTER_OTLP_ENDPOINT at deploy time
 # UV_NO_CACHE: the user `nobody` has no home directory for the uv cache
 ENV UV_NO_CACHE=1 \
     FASTMCP_HOST=0.0.0.0 \
     FASTMCP_PORT=8000 \
+    TITANIC_MCP_DATABASE=/app/data/titanic.db \
     OTEL_SERVICE_NAME=titanic-mcp \
+    OTEL_TRACES_EXPORTER=none \
     OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 
 USER nobody

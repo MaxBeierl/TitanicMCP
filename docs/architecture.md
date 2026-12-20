@@ -20,7 +20,7 @@ This project should solve the following assignment, given in German
 - a containerized, stateless application gives sufficient freedom for later production deployment
 - since the data never changes while the server runs, every instance can contain its own copy of the database and the server can scale horizontally (see open issue on the packaged SQLite database)
 - the server will be deployed in a zero trust environment
-- no table/row level security required; everybody with access to the MCP server has access to all data in the database
+- no table/row level security required; everybody with access to the MCP server has access to all data in the database; therefore the server needs authentication, but no authorization
 
 
 ## Requirements
@@ -31,7 +31,7 @@ This project should solve the following assignment, given in German
 - API: typed and validated input and output, API-first approach, stable interface, defined in a single source of truth
 - cloud native: containerized, stateless, scalable
 - observability: logging, metrics, tracing
-- security: authentication, authorization, read-only database connection
+- security: authentication, read-only database connection; no authorization (see assumptions)
 - testability: include unit tests, integration tests, end-to-end tests; run in CI; build testable code
 - extensible: the server must be extensible to support new metrics, dimensions and operators; the interface must stay stable while the data model grows
 
@@ -61,7 +61,7 @@ The server has one MCP tool, `query` (see [ADR 0001](./adrs/0001-use-single-quer
 ### Components
 | Component | Responsibility |
 |---|---|
-| MCP layer | Exposes the `query` tool. Publishes the input and output schemas that FastMCP builds from the generated models. The output model validates the result. Handles transport, authentication and error responses. |
+| MCP layer | Exposes the `query` tool. Publishes the input and output schemas that FastMCP builds from the generated models. The output model validates the result. Handles transport, authentication and error responses. Masks the details of unexpected errors. Serves `GET /health` without a token. |
 | Validator | The Pydantic models generated from the JSON schema. FastMCP validates the tool input with them before our code runs. Rejects all invalid input before any query runs. Gives typed access to the input. |
 | Query builder | Translates the typed input into a parameterized SQLAlchemy statement. Holds the SQL expression for each metric and dimension. Agents never send SQL. |
 | Data access | Runs the statement on a read-only SQLAlchemy connection. Applies the timeout and the row limit. Returns rows. |
@@ -73,8 +73,8 @@ The query builder and data access live in [src/titanic_mcp/query_engine](../src/
 | `PASSENGERS` (`source.py`) | One flat row per passenger. Holds the joins, the null cleanup and the derived columns, for example `age_group`. Only this part knows the tables. |
 | `MetricMapper`, `DimensionMapper`, `FilterMapper` | Map each metric, dimension and filter condition to a SQLAlchemy expression on `PASSENGERS`. |
 | `QueryMapper` | Combines the three mappers into one `SELECT` statement. The mappers are optional constructor arguments; without them, it creates the default mappers. |
-| `QueryEngine` | The handler of the `query` tool. Gets the mapper and a SQLAlchemy engine through its constructor. Only the engine knows the backend; all other code is backend agnostic. Runs the statement and validates each row with the output model. |
-| `create_default_query_engine` | Factory without parameters. Creates a `QueryEngine` with the default mappers and an engine that opens `data/titanic.db` read-only. `__main__.py` calls only this factory. |
+| `QueryEngine` | The handler of the `query` tool. Gets the mapper and a SQLAlchemy engine through its constructor. Only the engine knows the backend; all other code is backend agnostic. Runs the statement and validates each row with the output model. `is_healthy` reads the source tables for the health check. |
+| `create_default_query_engine` | Factory with the database path as its only parameter. Creates a `QueryEngine` with the default mappers and an engine that opens the database read-only, by default `data/titanic.db`. `__main__.py` calls only this factory. |
 
 The derived columns are in a subquery, so `GROUP BY` refers to a plain column. If `GROUP BY` repeated an expression with bound parameters, strict databases would reject the statement.
 
@@ -97,6 +97,7 @@ classDiagram
     namespace query_engine {
         class QueryEngine {
             +call(query) list~Row~
+            +is_healthy() bool
         }
         class QueryMapper {
             +map(query) Select
@@ -115,7 +116,7 @@ classDiagram
             <<subquery>>
         }
     }
-    FastMCP --> QueryEngine : handler
+    FastMCP --> QueryEngine : handler, is_healthy
     FastMCP --> AllowAllVerifier : auth
     QueryEngine --> QueryMapper : mapper
     QueryEngine --> Engine : engine
@@ -140,11 +141,41 @@ Each component gets its dependencies through its constructor (dependency injecti
 5. Data access runs the statement and returns the rows.
 6. The MCP layer returns the result to the agent.
 
+The graph shows the data of each step. The arrows show the step number and the classes that transform the data.
+
+```mermaid
+flowchart TD
+    agent([Agent])
+    request["HTTP request<br/>JSON-RPC tools/call with bearer token"]
+    arguments["Tool arguments<br/>JSON"]
+    query["Query<br/>Pydantic model"]
+    subgraph query_engine
+        statement["Select<br/>SQLAlchemy statement with bound parameters"]
+        result_set["Result set<br/>SQLAlchemy rows"]
+        rows["list[Row]<br/>Pydantic models"]
+    end
+    query_result["QueryResult<br/>Pydantic model"]
+    response["HTTP response<br/>JSON-RPC result with structuredContent"]
+    error["Tool error<br/>validation details"]
+
+    agent -->|"1: MCP client of the agent"| request
+    request -->|"2: FastMCP, AllowAllVerifier"| arguments
+    arguments -->|"3: FastMCP"| query
+    arguments -.->|"3: invalid input"| error
+    query -->|"4: QueryMapper, MetricMapper, DimensionMapper, FilterMapper"| statement
+    statement -->|"5: QueryEngine, SQLAlchemy Engine"| result_set
+    result_set -->|"5: QueryEngine"| rows
+    rows -->|"6: query tool"| query_result
+    query_result -->|"6: FastMCP"| response
+```
+
 ### Deployment
 - One container image. The application is stateless, so we can run several replicas.
 - The database file is read-only. For the demo, the image contains it or a read-only volume provides it.
-- The [Dockerfile](../Dockerfile) builds the image. The container writes logs to stdout. It exports traces with OpenTelemetry, configured through `OTEL_*` environment variables. The image sets the service name and the protocol; the deployment sets `OTEL_EXPORTER_OTLP_ENDPOINT`.
-- CI runs the unit tests, the integration tests and the end-to-end tests, and builds the image.
+- The [Dockerfile](../Dockerfile) builds the image. The container writes logs to stdout. It exports traces with OpenTelemetry, configured through `OTEL_*` environment variables. Tracing is off by default; to enable it, the deployment sets `OTEL_TRACES_EXPORTER=otlp` and `OTEL_EXPORTER_OTLP_ENDPOINT`. [compose.yaml](../compose.yaml) shows this with Jaeger, for local use only.
+- The platform probes `GET /health`. It returns 503 when the server cannot read the database.
+- `TITANIC_MCP_DATABASE` sets the path of the database file. The image sets it; without it, the server uses `data/titanic.db` in the working directory.
+- CI runs the unit tests, the integration tests and the end-to-end test, and builds the image.
 
 ### Single source of truth
 The input schema holds the names of all metrics and dimensions. The output schema repeats them as row columns; a test checks that the names and the dimension values are equal. The query builder holds their meaning (the SQL). A test must check that both lists are equal, so that no second list can drift.
@@ -159,7 +190,7 @@ uv run datamodel-codegen
 A pre-commit hook and a CI step run `uv run datamodel-codegen --check`. They fail if the committed models do not match the schema.
 
 ### Testing strategy
-CI first builds the image from the [Dockerfile](../Dockerfile). The `ci` stage adds the dev tools to the same base as the shipped image. CI pushes it to the GitHub container registry, and the check job runs as a container job in this image. CI runs all pre-commit hooks (lint, format, type check, lockfile, generated models) and then all tests with `pytest`. The tests run in the process, without a network. They do not start the application container. `create_server` gets its handler and its token verifier through its parameters, so tests replace them with a mock or a fake.
+CI first builds the image from the [Dockerfile](../Dockerfile). The `ci` stage adds the dev tools to the same base as the shipped image. CI pushes it to the GitHub container registry, and the check job runs as a container job in this image. CI runs all pre-commit hooks (lint, format, type check, lockfile, generated models) and then all tests with `pytest`. The tests run in the process, without a network. Only the end-to-end test starts the application container. `create_server` gets its handler and its token verifier through its parameters, so tests replace them with a mock or a fake.
 
 #### API tests
 The API is the contract with the agents. One shared set of test data checks every form of it.
@@ -173,8 +204,9 @@ The API is the contract with the agents. One shared set of test data checks ever
 #### Server tests
 These tests use the real server from `create_server`. The FastMCP in-memory client tests the MCP protocol. The Starlette test client sends HTTP requests to the app, because the in-memory client skips authentication.
 
-- Tool call ([test_tool_call.py](../tests/titanic_mcp/test_tool_call.py)): the handler gets a typed `Query` and its rows come back as structured content, without columns that the caller did not request. A row outside the output schema gives a tool error. No invalid case reaches the handler, and the agent gets a tool error. A tool call without a session works (stateless HTTP).
+- Tool call ([test_tool_call.py](../tests/titanic_mcp/test_tool_call.py)): the handler gets a typed `Query` and its rows come back as structured content, without columns that the caller did not request. A row outside the output schema gives a tool error. The agent does not see the details of an unexpected error. No invalid case reaches the handler, and the agent gets a tool error. A tool call without a session works (stateless HTTP).
 - Authentication ([test_auth.py](../tests/titanic_mcp/test_auth.py)): a request without a token or with a rejected token gets HTTP 401. The dummy verifier accepts any token and writes a warning at start-up.
+- Health ([test_health.py](../tests/titanic_mcp/test_health.py)): `GET /health` needs no token and gives 200 or 503, as the check says.
 - Tracing ([test_tracing.py](../tests/titanic_mcp/test_tracing.py)): a tool call creates the span `tools/call query`. The span contains the authenticated caller as `enduser.id`; FastMCP sets it. The test collects spans with an in-memory exporter.
 
 #### Query engine tests
@@ -182,29 +214,65 @@ The tests are in [tests/titanic_mcp/query_engine](../tests/titanic_mcp/query_eng
 
 - Mappers: the tests read every metric, every dimension and every combination of condition variant, operator and value from the generated models. An extension of the API thus extends the tests, and a value type without test values fails the test. Separate tests check how null values are matched.
 - SQL statements ([test_mapper.py](../tests/titanic_mcp/query_engine/test_mapper.py)): for each valid input in `tests/data/input_schema/valid`, [tests/data/sql_expressions](../tests/data/sql_expressions) has the expected SQL in a file with the same name. The test renders generic ANSI SQL and ignores layout differences.
-- Integration ([test_engine.py](../tests/titanic_mcp/query_engine/test_engine.py)): the query engine runs every valid input against `data/titanic.db`, with known counts for the metrics and the unknown values. The engine of the default query engine cannot write to the database.
+- Integration ([test_engine.py](../tests/titanic_mcp/query_engine/test_engine.py)): the query engine runs every valid input against `data/titanic.db`, with known counts for the metrics and the unknown values. The engine of the default query engine cannot write to the database. The query engine is healthy with the database and unhealthy without it.
 
-#### Not covered yet
-- End-to-end test: start the container and call the tool over HTTP. This also covers the wiring in `__main__.py`.
+#### Tests per step (to discuss)
+The table maps the steps of the [request flow](#request-flow) to the tests that check them.
+
+| Step | Transformation | Tests |
+|---|---|---|
+| 1 | The agent builds the request | API tests: published schema and descriptions. End-to-end test: tool list. The agent itself is not tested. |
+| 2 | Authentication | Server test: `test_auth.py`. End-to-end test: request without a token. |
+| 3 | JSON to `Query` | API tests: `test_schema.py`, `test_models.py`, `test_published_schema.py`. Server test: `test_tool_call.py` (invalid input does not reach the handler). |
+| 4 | `Query` to `Select` | Unit tests: `test_metrics.py`, `test_dimensions.py`, `test_filters.py`, `test_mapper.py` (expected SQL). |
+| 5 | `Select` to `list[Row]` | Integration test: `test_engine.py` on `data/titanic.db`. |
+| 6 | `list[Row]` to the response | API tests: output cases of `test_models.py`, `test_published_descriptions.py`. Server test: `test_tool_call.py`. |
+| 1 to 6 | All steps | End-to-end test: one tool call. Server test: `test_tracing.py`. |
+
+To discuss:
+- Step 1 has only indirect tests. A test with a real agent could show if the descriptions are sufficient to pick and fill the tool.
+- Steps 2 and 3 run inside FastMCP. Our tests check its behaviour through the public interface, not its code.
+
+#### End-to-end test
+[scripts/e2e.sh](../scripts/e2e.sh) starts the runtime image and calls it over HTTP: the health check, a request without a token (401), the tool list with the documentation of the tool, and one tool call with a known result. This covers the image and the wiring in `__main__.py`. CI runs it after it builds the runtime image.
 
 ## Open issues
 
 ### To check
-- Transport: stdio or streamable HTTP. A zero trust deployment needs HTTP. Check FastMCP's stateless HTTP mode for scaling.
-- Real authentication and authorization mechanism (identity provider, token format, scopes). Needs an ADR before production use. See [ADR 0009](./adrs/0009-use-dummy-authentication-for-the-first-version.md).
-- Observability: logs and metrics. Traces are decided in [ADR 0008](./adrs/0008-use-opentelemetry-traces-for-observability.md).
+- Real authentication mechanism (identity provider, token format). Needs an ADR before production use. See [ADR 0009](./adrs/0009-use-dummy-authentication-for-the-first-version.md).
 - Definition of each metric and dimension: null handling, result for an empty group. For the answered questions, see [Domain specific questions](#domain-specific-questions).
-- Row limit and query timeout.
-- Format of validation errors.
 - Migration path from SQLite to a server database, if the project grows.
 
 ### final
 - Missing values: some data is unknown, for example sex or age. We must define how the server treats these values and the edge cases that result, for example in filters and metrics. This needs clarification with the domain experts. See [ADR 0001](./adrs/0001-use-single-query-tool-for-mcp-interface.md).
 - Pagination of results: not a priority for the current size of the dataset. Larger databases need it, so that results fit the context of the agents and can be processed by the server, the consumers and the network.
-- Query timeouts: not a priority for the current size of the dataset. Larger databases need them, to protect the server from long-running queries. Alerting for those should be established, so that the team can investigate and optimize the queries or the database.
 - Packaged SQLite database: every instance contains its own copy of the database. With horizontal scaling, the copies cannot be kept consistent. This architecture therefore rules out write operations. If writes become necessary, we need a central datastore.
 - Error contract: not defined yet. When a request fails, the server must send a meaningful response, so that the caller can correct itself. The contract must define, for example, the error types, the structure of the response and how it points to the invalid part of the input.
-- Pipelines: right now, only basic checks (pre-commit, tests) are in place. The pipeline could be extended to include security checks, dependency audits, code quality checks and other quality gates like agentic reviews. The pipeline should also build the container image and push it to a registry.
+- Observability: traces exist ([ADR 0008](./adrs/0008-use-opentelemetry-traces-for-observability.md)). Still open:
+  - Logs: structured JSON logs with the trace ID in each entry, so that logs and traces can be correlated. Today the logs are plain text.
+  - Metrics: request count, latency and error rate, for example as OpenTelemetry metrics through the same exporter.
+  - The server does not flush the open span batch when it stops. The last spans can be lost.
+  - Alerting on error rate and latency, when the runtime is known.
+- Liveness and readiness: we must decide which probe uses `GET /health`. With the packaged SQLite database, a failed check means that the instance is broken, so a liveness probe can use it. With a central database, an outage of the database would then restart all replicas; a separate readiness probe is necessary. For now, there is no readiness probe.
+- Load from many callers: the server has no rate limit, no concurrency limit and no query timeout. With the current dataset, every query is fast and small. We do not build what we do not need; we add a limit only when we observe a problem in production. Easy fixes:
+  - Rate limit, preferably in the gateway of the platform; else in the server, per caller with `get_client_id`:
+    ```python
+    server.add_middleware(RateLimitingMiddleware(max_requests_per_second=10))
+    ```
+  - Concurrency limit; Uvicorn then answers with 503:
+    ```python
+    server.run(transport="http", stateless_http=True, uvicorn_config={"limit_concurrency": 100})
+    ```
+  - Query timeout, for a server database, for example PostgreSQL:
+    ```python
+    create_engine(url, connect_args={"options": "-c statement_timeout=5s"})
+    ```
+- Delivery pipeline: the target runtime is not known, so there is no delivery pipeline. CI builds and tests the runtime image, but does not publish it. When the runtime is known, we need:
+  - a push of the runtime image to a registry, tagged with the version and the commit
+  - deployment manifests for the runtime (for example a Helm chart), with the health probe, resources and replicas
+  - configuration and secrets per environment, for example the OTLP endpoint and the identity provider
+  - stages with promotion, for example dev, staging and production, with the end-to-end test against each stage
+- Quality gates: CI runs pre-commit and the tests only. Missing: a vulnerability scan of the image (for example Trivy), a dependency audit (for example pip-audit), automated dependency updates (for example Renovate) and other gates, for example agentic reviews.
 
 ## Architecture Design Decisions (ADRs)
 Can be found in [docs/adrs](./adrs). Due to scope of the project a simplified structure is used. For further explanation, refer to th e [ADR skill](../../../.claude/skills/adr/SKILL.md).

@@ -39,8 +39,13 @@ jobs:
         with:
           context: .
           target: runtime
+          load: true
+          tags: titanic-mcp
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: End-to-end test
+        run: scripts/e2e.sh titanic-mcp
 
       - name: Build and push CI image
         # shares the base layers with the runtime image

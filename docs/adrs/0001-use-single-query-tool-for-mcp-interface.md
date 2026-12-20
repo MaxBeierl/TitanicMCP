@@ -43,6 +43,10 @@ Rationale: one tool is easy to learn, to test and to extend. The defined lists l
 - **Semantic layer (Apache Ossie, formerly OSI)**: expose a semantic layer. Not chosen. Ossie is a format to exchange semantic definitions, not a query interface. It is not at version 1.0 and has no Apache release yet. Its query interface is still a draft. It also offers many options that our server will not support.
 - **One tool per endpoint**: build a dedicated tool for each question. Not chosen. It does not scale. Each new question needs a new tool, and agents must choose from a growing list.
 - **Read-only text-to-SQL**: agents send SQL, or the server generates it from free text. Not chosen. The server cannot validate free-form queries against a defined set. This is not acceptable in a zero trust environment. Queries can be expensive or unsafe. Metrics can get different meanings in different queries. Such an interface is hard to test.
+- **Existing SQLite MCP server**: use a generic server that gives agents raw SQL access. Not chosen.
+  - Raw SQL is a security risk. Agents can run unsafe or expensive queries, and prompt injection can reach the database.
+  - It has no domain logic abstraction. Each agent defines metrics and dimensions, for example `age_group`, in its own way.
+  - It is not production ready. It has no authentication, no typed output, no observability and no tests.
 - **MCP resource (or resource template)**: expose the query as a resource. Not chosen.
   - A resource has a URI. It cannot take complex structured input.
   - The application or the user controls resources. Agents must run the query on demand, so the model must control the call.

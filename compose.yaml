@@ -1,0 +1,19 @@
+# Local demo with tracing: scripts/demo.sh starts it. Not a deployment manifest.
+services:
+  titanic-mcp:
+    build:
+      context: .
+      target: runtime
+    ports:
+      - "8000:8000"
+    environment:
+      OTEL_TRACES_EXPORTER: otlp
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on:
+      - jaeger
+
+  jaeger:
+    # All-in-one: receives OTLP and keeps the traces in memory
+    image: jaegertracing/jaeger:2.23.0
+    ports:
+      - "16686:16686"  # UI

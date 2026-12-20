@@ -2453,19 +2453,21 @@ name = "titanic-mcp"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
-    { name = "duckdb" },
     { name = "fastmcp" },
-    { name = "ipykernel" },
-    { name = "jupyter" },
-    { name = "notebook" },
     { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-sdk" },
-    { name = "pandas" },
     { name = "pydantic" },
     { name = "sqlalchemy" },
 ]
 
 [package.dev-dependencies]
+analysis = [
+    { name = "duckdb" },
+    { name = "ipykernel" },
+    { name = "jupyter" },
+    { name = "notebook" },
+    { name = "pandas" },
+]
 dev = [
     { name = "datamodel-code-generator" },
     { name = "httpx" },
@@ -2479,19 +2481,21 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "duckdb", specifier = ">=2.0.1" },
     { name = "fastmcp", specifier = ">=4.2.10" },
-    { name = "ipykernel", specifier = ">=7.4.0" },
-    { name = "jupyter", specifier = ">=1.1.1" },
-    { name = "notebook", specifier = ">=7.7.0" },
     { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.46.2" },
     { name = "opentelemetry-sdk", specifier = ">=1.46.2" },
-    { name = "pandas", specifier = ">=3.1.2" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "sqlalchemy", specifier = ">=2.0" },
 ]
 
 [package.metadata.requires-dev]
+analysis = [
+    { name = "duckdb", specifier = ">=2.0.1" },
+    { name = "ipykernel", specifier = ">=7.4.0" },
+    { name = "jupyter", specifier = ">=1.1.1" },
+    { name = "notebook", specifier = ">=7.7.0" },
+    { name = "pandas", specifier = ">=3.1.2" },
+]
 dev = [
     { name = "datamodel-code-generator", specifier = ">=0.113.0" },
     { name = "httpx", specifier = ">=0.29.0" },

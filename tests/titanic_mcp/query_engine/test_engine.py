@@ -1,8 +1,9 @@
 import pytest
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 from sqlalchemy.exc import OperationalError
 
 from titanic_mcp.models import Query, Row
+from titanic_mcp.query_engine import QueryEngine
 
 # Counts from the database, see adhoc_analysis/titanic_overview.ipynb
 PASSENGER_COUNT = 891
@@ -64,3 +65,12 @@ def test_database_of_the_default_query_engine_rejects_writes(query_engine):
     # access private property as workaround
     with query_engine._engine.connect() as connection, pytest.raises(OperationalError):
         connection.execute(text("CREATE TABLE intruder (id INTEGER)"))
+
+
+def test_query_engine_with_available_database_is_healthy(query_engine):
+    assert query_engine.is_healthy()
+
+
+def test_query_engine_with_missing_database_is_unhealthy(query_mapper, tmp_path):
+    engine = create_engine(f"sqlite:///file:{tmp_path / 'missing.db'}?mode=ro&uri=true")
+    assert not QueryEngine(query_mapper, engine).is_healthy()

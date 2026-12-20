@@ -8,3 +8,4 @@
 - use critical thinking on my requests and suggestions, i.e. do not blindly follow them, but question them and propose alternatives if appropriate
 - if I request something in contradiction to the architecture, requirements or general design, point it out and propose alternatives
 - when changing project structure, make sure [README.md](./README.md) and [docs/architecture.md](docs/architecture.md) are updated accordingly
+- do not build what you do not need, i.e. do not implement features that are not required by the architecture or requirements

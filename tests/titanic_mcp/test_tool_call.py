@@ -46,3 +46,12 @@ async def test_handler_rows_outside_the_output_schema_return_a_tool_error(
     async with Client(server) as client:
         result = await client.call_tool("query", arguments, raise_on_error=False)
     assert result.is_error
+
+
+# potentially flaky test
+@pytest.mark.anyio
+async def test_unexpected_handler_error_details_do_not_reach_the_agent(server, handler, arguments):
+    handler.side_effect = RuntimeError("no such table: Observation")
+    async with Client(server) as client:
+        result = await client.call_tool("query", arguments, raise_on_error=False)
+    assert "Observation" not in str(result.content)

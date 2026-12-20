@@ -13,7 +13,9 @@ FIELDS = Query.model_fields
 
 
 def create_server(handler: Handler, auth: TokenVerifier) -> FastMCP:
-    server = FastMCP("titanic-mcp", auth=auth)
+    # mask_error_details: unexpected errors can contain sensitive information
+    #   validation errors still reach the caller
+    server = FastMCP("titanic-mcp", auth=auth, mask_error_details=True)
 
     @server.tool(description=(Query.__doc__ or "").strip())
     def query(
