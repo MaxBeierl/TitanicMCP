@@ -190,51 +190,7 @@ uv run datamodel-codegen
 A pre-commit hook and a CI step run `uv run datamodel-codegen --check`. They fail if the committed models do not match the schema.
 
 ### Testing strategy
-CI first builds the image from the [Dockerfile](../Dockerfile). The `ci` stage adds the dev tools to the same base as the shipped image. CI pushes it to the GitHub container registry, and the check job runs as a container job in this image. CI runs all pre-commit hooks (lint, format, type check, lockfile, generated models) and then all tests with `pytest`. The tests run in the process, without a network. Only the end-to-end test starts the application container. `create_server` gets its handler and its token verifier through its parameters, so tests replace them with a mock or a fake.
-
-#### API tests
-The API is the contract with the agents. One shared set of test data checks every form of it.
-
-- Test data: [tests/data/input_schema](../tests/data/input_schema) (input) and [tests/data/output_schema](../tests/data/output_schema) (output) have one JSON file per case, in `valid/` and `invalid/`. The file name says what the case checks, for example `embarked_code_instead_of_town.json`. Every new rule in a schema needs a new invalid case. `tests/conftest.py` gives the cases of one schema to the tests as the parameters `valid_input`, `invalid_input`, `valid_output` and `invalid_output`. Tests that are the same for both schemas use `valid_case` and `invalid_case`; these give the schema name and the case.
-- JSON Schema compliance ([test_schema.py](../tests/test_schema.py)): both files in `api/` are valid JSON Schemas (draft 2020-12). Each accepts its valid cases and rejects its invalid cases. The output row columns and dimension values equal those of the input schema.
-- Pydantic models ([test_models.py](../tests/titanic_mcp/test_models.py)): the generated input and output models accept and reject the same cases. This shows that the generator kept every rule of the schema.
-- Published schema ([test_published_schema.py](../tests/titanic_mcp/test_published_schema.py)): the input and output schemas that FastMCP publishes accept and reject the same cases.
-- Descriptions for tool discovery ([test_published_descriptions.py](../tests/titanic_mcp/test_published_descriptions.py)): discoverability is part of the contract, and this test covers it. Agents pick and fill the tool by its descriptions, and read the result by the descriptions of its columns. The published tool description and the field descriptions must equal those in `api/input_schema.json`. The published result description and the column descriptions must equal those in `api/output_schema.json`. A test also fails when a top-level field is added or renamed in a schema, but not in the tool. When you add a field or a column, give it a description and keep this test green.
-
-#### Server tests
-These tests use the real server from `create_server`. The FastMCP in-memory client tests the MCP protocol. The Starlette test client sends HTTP requests to the app, because the in-memory client skips authentication.
-
-- Tool call ([test_tool_call.py](../tests/titanic_mcp/test_tool_call.py)): the handler gets a typed `Query` and its rows come back as structured content, without columns that the caller did not request. A row outside the output schema gives a tool error. The agent does not see the details of an unexpected error. No invalid case reaches the handler, and the agent gets a tool error. A tool call without a session works (stateless HTTP).
-- Authentication ([test_auth.py](../tests/titanic_mcp/test_auth.py)): a request without a token or with a rejected token gets HTTP 401. The dummy verifier accepts any token and writes a warning at start-up.
-- Health ([test_health.py](../tests/titanic_mcp/test_health.py)): `GET /health` needs no token and gives 200 or 503, as the check says.
-- Tracing ([test_tracing.py](../tests/titanic_mcp/test_tracing.py)): a tool call creates the span `tools/call query`. The span contains the authenticated caller as `enduser.id`; FastMCP sets it. It also contains the names of the metrics, group-by dimensions and filter dimensions, but no filter values. With the real query engine, the span `query engine` is a child of the tool span; its SQL text contains no filter values. The tests wrap the handler with `traced_handler`, as the entry point does. The test collects spans with an in-memory exporter.
-
-#### Query engine tests
-The tests are in [tests/titanic_mcp/query_engine](../tests/titanic_mcp/query_engine).
-
-- Mappers: the tests read every metric, every dimension and every combination of condition variant, operator and value from the generated models. An extension of the API thus extends the tests, and a value type without test values fails the test. Separate tests check how null values are matched.
-- SQL statements ([test_mapper.py](../tests/titanic_mcp/query_engine/test_mapper.py)): for each valid input in `tests/data/input_schema/valid`, [tests/data/sql_expressions](../tests/data/sql_expressions) has the expected SQL in a file with the same name. The test renders generic ANSI SQL and ignores layout differences.
-- Integration ([test_engine.py](../tests/titanic_mcp/query_engine/test_engine.py)): the query engine runs every valid input against `data/titanic.db`, with known counts for the metrics and the unknown values. The engine of the default query engine cannot write to the database. The query engine is healthy with the database and unhealthy without it.
-
-#### Tests per step (to discuss)
-The table maps the steps of the [request flow](#request-flow) to the tests that check them.
-
-| Step | Transformation | Tests |
-|---|---|---|
-| 1 | The agent builds the request | API tests: published schema and descriptions. End-to-end test: tool list. The agent itself is not tested. |
-| 2 | Authentication | Server test: `test_auth.py`. End-to-end test: request without a token. |
-| 3 | JSON to `Query` | API tests: `test_schema.py`, `test_models.py`, `test_published_schema.py`. Server test: `test_tool_call.py` (invalid input does not reach the handler). |
-| 4 | `Query` to `Select` | Unit tests: `test_metrics.py`, `test_dimensions.py`, `test_filters.py`, `test_mapper.py` (expected SQL). |
-| 5 | `Select` to `list[Row]` | Integration test: `test_engine.py` on `data/titanic.db`. |
-| 6 | `list[Row]` to the response | API tests: output cases of `test_models.py`, `test_published_descriptions.py`. Server test: `test_tool_call.py`. |
-| 1 to 6 | All steps | End-to-end test: one tool call. Server test: `test_tracing.py`. |
-
-To discuss:
-- Step 1 has only indirect tests. A test with a real agent could show if the descriptions are sufficient to pick and fill the tool.
-- Steps 2 and 3 run inside FastMCP. Our tests check its behaviour through the public interface, not its code.
-
-#### End-to-end test
-[scripts/e2e.sh](../scripts/e2e.sh) starts the runtime image and calls it over HTTP: the health check, a request without a token (401), the tool list with the documentation of the tool, and a tool call for each valid test input of the input schema (new files apply at once). This covers the image and the wiring in `__main__.py`. CI runs it after it builds the runtime image.
+CI runs all pre-commit hooks and all tests, and an end-to-end test against the runtime image. The API tests check the schemas, the generated models and the published tool with one shared set of test cases. The query engine tests derive their cases from the generated models, so an API extension extends the tests. For the details and the mapping of tests to the request flow, see [testing.md](testing.md).
 
 ## Open issues
 
