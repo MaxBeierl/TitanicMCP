@@ -20,9 +20,12 @@ This project should solve the following assignment, given in German
 - since the data never changes while the server runs, every instance can contain its own copy of the database and the server can scale horizontally (see open issue on the packaged SQLite database)
 - the server will be deployed in a zero trust environment
 - no table/row level security required; everybody with access to the MCP server has access to all data in the database; therefore the server needs authentication, but no authorization
+- Derived data is of interest for the agent, e.g. the survival rate per age group, not the raw data of each passenger (adding raw data access later is easy).
+- Most questions can be answered by a combination of metrics, dimensions and filters.
 
 ## Requirements
 
+- Expose (at least one) MCP tool that lets agents query the Titanic passenger database with analytical questions, e.g. "What is the survival rate per age group?".
 - Discoverable API: agents must discover the API and its parameters without external documentation.
 
 ### Production Ready
@@ -192,7 +195,7 @@ CI runs all pre-commit hooks and all tests, and an end-to-end test against the r
 
 ### Data and scaling
 - Packaged SQLite: each instance has its own copy, so writes are not possible with horizontal scaling. Writes or a larger dataset need a central database and a migration path.
-- No data quality checks: the database is assumed to be correct and all data can be exposed to the users.
+- No data quality checks: the database is assumed to be correct and all data can be exposed to the users. Example: 15 passengers have a fare of 0, and `average_fare` includes them. Whether these are free tickets or missing values is a question for the domain experts.
 - Load from many callers: no rate limit, concurrency limit or query timeout. Every query is small and fast today. We do not build what we do not need; we add a limit when production shows a problem. Easy fixes:
   - rate limit, preferably in the gateway, else per caller: `server.add_middleware(RateLimitingMiddleware(max_requests_per_second=10))`
   - concurrency limit (Uvicorn answers 503): `uvicorn_config={"limit_concurrency": 100}` in `server.run(...)`
@@ -206,6 +209,10 @@ CI runs all pre-commit hooks and all tests, and an end-to-end test against the r
 ### Delivery
 - Delivery pipeline: the target runtime is not known. CI builds and tests the image, but does not publish it. Necessary later: image push to a registry (tag with version and commit), deployment manifests (for example Helm, with probes, resources and replicas), configuration and secrets per environment, and stages with promotion and the end-to-end test.
 - Quality gates: CI runs only pre-commit and the tests. Missing: image vulnerability scan (for example Trivy), dependency audit (for example pip-audit), automated dependency updates (for example Renovate) and agentic reviews.
+
+### Miscellaneous
+- The initial titanic_overview notebook still has some heavy, unused dependencies (DuckDB, Pandas, ...). This was
+  chosen at first due to familiarity and ease of use. It should be replaced with a lighter, more focused notebook that uses only the necessary dependencies for the analysis.
 
 ## Architecture Design Decisions (ADRs)
 Can be found in [docs/adrs](./adrs). Due to scope of the project a simplified structure is used. For further explanation, refer to the [ADR skill](../.claude/skills/adr/SKILL.md).

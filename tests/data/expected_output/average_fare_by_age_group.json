@@ -1,0 +1,20 @@
+{
+  "rows": [
+    {
+      "age_group": "adult",
+      "average_fare": 34.980463
+    },
+    {
+      "age_group": "child",
+      "average_fare": 31.220798
+    },
+    {
+      "age_group": "senior",
+      "average_fare": 43.46795
+    },
+    {
+      "age_group": null,
+      "average_fare": 22.158567
+    }
+  ]
+}

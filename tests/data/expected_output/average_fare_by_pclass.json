@@ -1,0 +1,16 @@
+{
+  "rows": [
+    {
+      "pclass": "Third",
+      "average_fare": 13.67555
+    },
+    {
+      "pclass": "Second",
+      "average_fare": 20.662183
+    },
+    {
+      "pclass": "First",
+      "average_fare": 84.154687
+    }
+  ]
+}

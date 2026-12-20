@@ -51,10 +51,16 @@ for input in tests/data/input_schema/valid/*.json; do
   [[ -f $expected ]] || fail "no expected output for $input"
   response=$(mcp '"method": "tools/call",
     "params": {"name": "query", "arguments": '"$(jq -c . "$input")"'}') || fail "tool call $input"
-  # No row order is guaranteed, and the expected numbers have 6 decimals
+  # No row order is guaranteed, so rows are sorted by their values that are not numbers. The expected
+  # numbers have 6 decimals; rounding both sides would fail at a boundary like .5
   jq -e --slurpfile expected "$expected" '
-    def comparable: .rows | map(map_values(if type == "number" then . * 1e6 | round / 1e6 else . end)) | sort;
-    .result.isError != true and (.result.structuredContent | comparable) == ($expected[0] | comparable)' \
+    def sorted: .rows | sort_by(with_entries(select(.value | type != "number")));
+    def same($e): . as $r | keys == ($e | keys)
+      and all(keys[]; . as $k | if ([$r[$k], $e[$k]] | map(type) | unique) == ["number"]
+        then (($r[$k] - $e[$k]) | fabs) < 1e-6 else $r[$k] == $e[$k] end);
+    (.result.structuredContent | sorted) as $rows | ($expected[0] | sorted) as $expected
+    | .result.isError != true and ($rows | length) == ($expected | length)
+      and all(range($rows | length); . as $i | $rows[$i] | same($expected[$i]))' \
     <<<"$response" >/dev/null || fail "unexpected tool result for $input: $response"
 done
 

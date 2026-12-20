@@ -1,0 +1,10 @@
+{
+  "metrics": [
+    "passenger_count",
+    "survival_rate",
+    "average_fare"
+  ],
+  "group_bys": [
+    "embarked"
+  ]
+}

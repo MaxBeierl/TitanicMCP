@@ -21,24 +21,22 @@ def _rows(query_engine, **arguments) -> list[Row]:
     return query_engine(Query.model_validate(arguments))
 
 
-def _comparable(rows: list[Row]) -> list[str]:
-    """No row order is guaranteed, and the expected floats have 6 decimals."""
+def _sorted(rows: list[Row]) -> list[dict]:
+    """No row order is guaranteed, so rows are sorted by their values that are not numbers."""
+    dumps = [row.model_dump(exclude_unset=True) for row in rows]
     return sorted(
-        json.dumps(
-            {
-                k: round(v, 6) if isinstance(v, float) else v
-                for k, v in row.model_dump(exclude_unset=True).items()
-            },
-            sort_keys=True,
-        )
-        for row in rows
+        dumps,
+        key=lambda r: json.dumps(
+            {k: v for k, v in r.items() if not isinstance(v, int | float)}, sort_keys=True
+        ),
     )
 
 
 def test_every_valid_input_gives_its_expected_output(query_engine, valid_input_named):
     name, case = valid_input_named
     expected = QueryResult.model_validate_json((EXPECTED / f"{name}.json").read_text())
-    assert _comparable(query_engine(Query.model_validate(case))) == _comparable(expected.rows)
+    rows = query_engine(Query.model_validate(case))
+    assert _sorted(rows) == [pytest.approx(row, abs=1e-6) for row in _sorted(expected.rows)]
 
 
 def test_passenger_count_counts_all_passengers(query_engine):

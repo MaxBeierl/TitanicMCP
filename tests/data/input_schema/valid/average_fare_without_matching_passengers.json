@@ -1,0 +1,14 @@
+{
+  "metrics": [
+    "average_fare"
+  ],
+  "filters": [
+    [
+      {
+        "dimension": "age",
+        "operator": "lt",
+        "value": 0
+      }
+    ]
+  ]
+}

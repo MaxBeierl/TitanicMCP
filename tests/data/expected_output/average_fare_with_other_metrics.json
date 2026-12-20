@@ -1,0 +1,28 @@
+{
+  "rows": [
+    {
+      "embarked": "Queenstown",
+      "passenger_count": 77,
+      "survival_rate": 0.38961,
+      "average_fare": 13.27603
+    },
+    {
+      "embarked": "Southampton",
+      "passenger_count": 644,
+      "survival_rate": 0.336957,
+      "average_fare": 27.079812
+    },
+    {
+      "embarked": "Cherbourg",
+      "passenger_count": 168,
+      "survival_rate": 0.553571,
+      "average_fare": 59.954144
+    },
+    {
+      "embarked": null,
+      "passenger_count": 2,
+      "survival_rate": 1.0,
+      "average_fare": 80.0
+    }
+  ]
+}

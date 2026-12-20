@@ -1,0 +1,8 @@
+{
+  "metrics": [
+    "average_fare"
+  ],
+  "group_bys": [
+    "age_group"
+  ]
+}
