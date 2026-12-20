@@ -6,7 +6,7 @@ from titanic_mcp.auth import AllowAllVerifier
 from titanic_mcp.health import add_health_route
 from titanic_mcp.query_engine import DATABASE, create_default_query_engine
 from titanic_mcp.server import create_server
-from titanic_mcp.tracing import configure_tracing
+from titanic_mcp.tracing import configure_tracing, traced_handler
 
 
 def main() -> None:
@@ -15,7 +15,7 @@ def main() -> None:
         configure_tracing(OTLPSpanExporter())
 
     query_engine = create_default_query_engine(os.environ.get("TITANIC_MCP_DATABASE", DATABASE))
-    server = create_server(query_engine, AllowAllVerifier())
+    server = create_server(traced_handler(query_engine), AllowAllVerifier())
     add_health_route(server, query_engine.is_healthy)
 
     # show_banner: avoid call to pypi.org by disabling banner

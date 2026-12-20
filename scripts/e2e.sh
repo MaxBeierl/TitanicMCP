@@ -44,9 +44,12 @@ jq -e --arg description "$(jq -r .description api/input_schema.json)" '
   and ($tools[0].outputSchema | type) == "object"' <<<"$tools" >/dev/null \
   || fail "unexpected tool list"
 
-response=$(mcp '"method": "tools/call",
-  "params": {"name": "query", "arguments": {"metrics": ["passenger_count"]}}') || fail "tool call"
-jq -e '.result.structuredContent == {"rows": [{"passenger_count": 891}]}' <<<"$response" >/dev/null \
-  || fail "unexpected tool result: $response"
+# Every valid input of the schema tests must give a result. New files in the directory apply at once.
+for input in tests/data/input_schema/valid/*.json; do
+  response=$(mcp '"method": "tools/call",
+    "params": {"name": "query", "arguments": '"$(jq -c . "$input")"'}') || fail "tool call $input"
+  jq -e '.result.isError != true and (.result.structuredContent.rows | type) == "array"' \
+    <<<"$response" >/dev/null || fail "unexpected tool result for $input: $response"
+done
 
 echo "e2e passed"

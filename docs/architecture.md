@@ -207,7 +207,7 @@ These tests use the real server from `create_server`. The FastMCP in-memory clie
 - Tool call ([test_tool_call.py](../tests/titanic_mcp/test_tool_call.py)): the handler gets a typed `Query` and its rows come back as structured content, without columns that the caller did not request. A row outside the output schema gives a tool error. The agent does not see the details of an unexpected error. No invalid case reaches the handler, and the agent gets a tool error. A tool call without a session works (stateless HTTP).
 - Authentication ([test_auth.py](../tests/titanic_mcp/test_auth.py)): a request without a token or with a rejected token gets HTTP 401. The dummy verifier accepts any token and writes a warning at start-up.
 - Health ([test_health.py](../tests/titanic_mcp/test_health.py)): `GET /health` needs no token and gives 200 or 503, as the check says.
-- Tracing ([test_tracing.py](../tests/titanic_mcp/test_tracing.py)): a tool call creates the span `tools/call query`. The span contains the authenticated caller as `enduser.id`; FastMCP sets it. The test collects spans with an in-memory exporter.
+- Tracing ([test_tracing.py](../tests/titanic_mcp/test_tracing.py)): a tool call creates the span `tools/call query`. The span contains the authenticated caller as `enduser.id`; FastMCP sets it. It also contains the names of the metrics, group-by dimensions and filter dimensions, but no filter values. With the real query engine, the span `query engine` is a child of the tool span; its SQL text contains no filter values. The tests wrap the handler with `traced_handler`, as the entry point does. The test collects spans with an in-memory exporter.
 
 #### Query engine tests
 The tests are in [tests/titanic_mcp/query_engine](../tests/titanic_mcp/query_engine).
@@ -234,7 +234,7 @@ To discuss:
 - Steps 2 and 3 run inside FastMCP. Our tests check its behaviour through the public interface, not its code.
 
 #### End-to-end test
-[scripts/e2e.sh](../scripts/e2e.sh) starts the runtime image and calls it over HTTP: the health check, a request without a token (401), the tool list with the documentation of the tool, and one tool call with a known result. This covers the image and the wiring in `__main__.py`. CI runs it after it builds the runtime image.
+[scripts/e2e.sh](../scripts/e2e.sh) starts the runtime image and calls it over HTTP: the health check, a request without a token (401), the tool list with the documentation of the tool, and a tool call for each valid test input of the input schema (new files apply at once). This covers the image and the wiring in `__main__.py`. CI runs it after it builds the runtime image.
 
 ## Open issues
 

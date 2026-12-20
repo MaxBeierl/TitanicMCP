@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from titanic_mcp.models import Query, Row
 from titanic_mcp.query_engine.mapper import QueryMapper
 from titanic_mcp.query_engine.source import PASSENGERS
+from titanic_mcp.tracing import traced_engine
 
 logger = logging.getLogger(__name__)
 
@@ -41,5 +42,5 @@ class QueryEngine:
 
 def create_default_query_engine(database: str | Path = DATABASE) -> QueryEngine:
     # The database then blocks writes itself, in addition to the validation (ADR 0006)
-    engine = create_engine(f"sqlite:///file:{database}?mode=ro&uri=true")
+    engine = traced_engine(create_engine(f"sqlite:///file:{database}?mode=ro&uri=true"))
     return QueryEngine(QueryMapper(), engine)

@@ -16,7 +16,7 @@ scripts/build.sh    # build the images only; the scripts above do this already
 
 - `check.sh` passes extra arguments to pytest, for example `scripts/check.sh -q`.
 - `serve.sh` passes extra arguments to `docker run`, for example `-e OTEL_EXPORTER_OTLP_ENDPOINT=<url>`.
-- `demo.sh` passes extra arguments to `docker compose up`, for example `--force-recreate`. It sends some tool calls; to see their traces, open the Jaeger UI at http://localhost:16686 and select the service `titanic-mcp`.
+- `demo.sh` passes extra arguments to `docker compose up`, for example `--force-recreate`. It sends a tool call for each file in `tests/data/input_schema/valid`, and one invalid call; to see their traces, open the Jaeger UI at http://localhost:16686 and select the service `titanic-mcp`.
 - `build.sh` takes an optional target: `ci`, `runtime` or `all` (default), for example `scripts/build.sh ci`.
 
 Without Docker, use [uv](https://docs.astral.sh/uv/): `uv run pytest`, `uv run pre-commit run --all-files` and `uv run python -m titanic_mcp`. The notebooks need the `analysis` group: `uv run --group analysis jupyter notebook`.
@@ -50,6 +50,17 @@ async with Client("http://localhost:8000/mcp", auth=BearerAuth("<token>")) as cl
         "query", {"metrics": ["survival_rate"], "group_bys": ["pclass"]}
     )
     print(result.structured_content)
+```
+
+curl, with a plain JSON-RPC request. The response is a server-sent event; its `data:` line holds the result:
+
+```
+curl -s http://localhost:8000/mcp \
+  -H 'Authorization: Bearer <token>' \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+       "params": {"name": "query", "arguments": {"metrics": ["survival_rate"], "group_bys": ["pclass"]}}}'
 ```
 
 `GET /health` needs no token. It returns 200 when the server can read the database, else 503.
