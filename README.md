@@ -9,6 +9,12 @@ An MCP server that lets AI agents query the Titanic passenger database through o
 3. Read the [ADRs](docs/adrs) and the [tests](tests) to see the design decisions and their trade-offs.
 4. See how AI was used in [docs/ai_usage/development_concept.md](docs/ai_usage/development_concept.md).
 
+## Notes for the reviewer
+
+- Time: I used about 12 hours, not the suggested 8.
+- Git history: the commit hygiene is poor. Some commits mix many changes, and the messages are short. In a team, I use small commits with clear messages and pull requests.
+- Dependencies: the `analysis` group (DuckDB, pandas, Jupyter) is only for the notebooks in [adhoc_analysis](adhoc_analysis). I used DuckDB and pandas for the first data exploration because I know them well. The runtime image does not contain them. A smaller notebook could remove them.
+
 ## Quick start
 
 You need a running Docker with the Compose plugin (`docker compose`) and `jq`. Run these commands from the repository root:
@@ -49,14 +55,21 @@ Configuration for MCP clients:
 Python, with the FastMCP client:
 
 ```python
+import asyncio
+
 from fastmcp import Client
 from fastmcp.client.auth import BearerAuth
 
-async with Client("http://localhost:8000/mcp", auth=BearerAuth("<token>")) as client:
-    result = await client.call_tool(
-        "query", {"metrics": ["survival_rate"], "group_bys": ["pclass"]}
-    )
-    print(result.structured_content)
+
+async def main():
+    async with Client("http://localhost:8000/mcp", auth=BearerAuth("<token>")) as client:
+        result = await client.call_tool(
+            "query", {"metrics": ["survival_rate"], "group_bys": ["pclass"]}
+        )
+        print(result.structured_content)
+
+
+asyncio.run(main())
 ```
 
 curl, with a plain JSON-RPC request. The response is a server-sent event; its `data:` line holds the result:
